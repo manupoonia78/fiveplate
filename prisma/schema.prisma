@@ -1,0 +1,275 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ENUMS
+enum MealType {
+  BREAKFAST
+  LUNCH
+  DINNER
+  SNACK
+  DRINK
+  DESSERT
+}
+
+enum CompetitionType {
+  CALORIES
+  PROTEIN
+  CARBS
+  FAT
+  MEAL_COUNT
+  CUSTOM_METRIC
+}
+
+enum CompetitionStatus {
+  DRAFT
+  ACTIVE
+  ENDED
+}
+
+enum CompetitionScope {
+  PUBLIC
+  FRIENDS
+  CITY
+  INVITED
+}
+
+// USER
+model User {
+  id            String    @id @default(cuid())
+  username      String    @unique @db.VarChar(30)
+  displayName   String    @db.VarChar(60)
+  email         String    @unique
+  passwordHash  String
+  avatarUrl     String?
+  bio           String?   @db.VarChar(200)
+  city          String?
+  country       String    @default("IN")
+
+  isVeg         Boolean   @default(false)
+  dietaryTags   String[]
+
+  currentStreak Int       @default(0)
+  longestStreak Int       @default(0)
+  lastLogDate   DateTime?
+  totalMeals    Int       @default(0)
+
+  // Daily macro targets (optional — set by user in settings).
+  dailyCalories Int?
+  dailyProteinG Float?
+  dailyCarbsG   Float?
+  dailyFatG     Float?
+
+  // Goal survey + AI-generated plan (optional).
+  goalType        String?   // "lose" | "maintain" | "gain" | "recomp"
+  sex             String?   // "male" | "female" | "other"
+  age             Int?
+  heightCm        Float?
+  weightKg        Float?
+  bodyType        String?   // "thin" | "average" | "athletic" | "heavy"
+  activityLevel   String?   // "sedentary" | "light" | "moderate" | "active" | "very_active"
+  targetWeightKg  Float?
+  targetTimeWeeks Int?
+  planSummary     String?   @db.Text
+  planTips        String[]
+  planWarnings    String[]
+  goalsSetAt      DateTime?
+
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  meals         MealLog[]
+  followedBy    Follow[]  @relation("following")
+  following     Follow[]  @relation("follower")
+  competitions  CompetitionParticipant[]
+  likes         MealLike[]
+  comments      MealComment[]
+  saves         MealSave[]
+  streakLogs    StreakLog[]
+  createdComps  Competition[] @relation("creator")
+
+  @@index([username])
+  @@index([city])
+}
+
+model Follow {
+  id          String   @id @default(cuid())
+  followerId  String
+  followingId String
+  createdAt   DateTime @default(now())
+
+  follower    User     @relation("follower",  fields: [followerId],  references: [id], onDelete: Cascade)
+  following   User     @relation("following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+}
+
+model MealLog {
+  id              String    @id @default(cuid())
+  userId          String
+  imageUrl        String
+  caption         String?   @db.VarChar(300)
+  location        String?   @db.VarChar(100)
+  mealType        MealType?
+
+  mealName        String
+  mealNameLocal   String?
+  cuisine         String?
+  servingSizeG    Float?
+  caloriesKcal    Int
+  proteinG        Float
+  carbsG          Float
+  fatG            Float
+  fiberG          Float?
+  sugarG          Float?
+  sodiumMg        Float?
+  isVegetarian    Boolean?
+  mainIngredients String[]
+  aiConfidence    String?
+
+  userEdited      Boolean   @default(false)
+
+  likeCount       Int       @default(0)
+  commentCount    Int       @default(0)
+  saveCount       Int       @default(0)
+  isPublic        Boolean   @default(true)
+
+  competitionId   String?
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  competition Competition? @relation(fields: [competitionId], references: [id])
+  likes       MealLike[]
+  comments    MealComment[]
+  saves       MealSave[]
+
+  @@index([userId])
+  @@index([createdAt(sort: Desc)])
+  @@index([competitionId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([isPublic, createdAt(sort: Desc)])
+}
+
+model MealLike {
+  id        String   @id @default(cuid())
+  userId    String
+  mealId    String
+  createdAt DateTime @default(now())
+
+  user User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  meal MealLog @relation(fields: [mealId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, mealId])
+  @@index([mealId])
+}
+
+model MealComment {
+  id        String   @id @default(cuid())
+  userId    String
+  mealId    String
+  text      String   @db.VarChar(500)
+  createdAt DateTime @default(now())
+
+  user User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  meal MealLog @relation(fields: [mealId], references: [id], onDelete: Cascade)
+
+  @@index([mealId])
+  @@index([createdAt(sort: Desc)])
+}
+
+model MealSave {
+  id        String   @id @default(cuid())
+  userId    String
+  mealId    String
+  createdAt DateTime @default(now())
+
+  user User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  meal MealLog @relation(fields: [mealId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, mealId])
+  @@index([userId, createdAt(sort: Desc)])
+}
+
+model StreakLog {
+  id        String   @id @default(cuid())
+  userId    String
+  logDate   DateTime @db.Date
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, logDate])
+  @@index([userId])
+  @@index([logDate])
+}
+
+model Competition {
+  id               String   @id @default(cuid())
+  creatorId        String
+  title            String   @db.VarChar(100)
+  description      String   @db.VarChar(500)
+  imageUrl         String?
+  type             CompetitionType
+  scope            CompetitionScope @default(PUBLIC)
+  city             String?
+  status           CompetitionStatus @default(DRAFT)
+  startDate        DateTime
+  endDate          DateTime
+  targetMetric     Float?
+  rules            String   @db.VarChar(1000)
+  participantCount Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  creator      User                     @relation("creator", fields: [creatorId], references: [id])
+  participants CompetitionParticipant[]
+  meals        MealLog[]
+  invites      CompetitionInvite[]
+
+  @@index([status])
+  @@index([city])
+  @@index([scope])
+  @@index([startDate, endDate])
+  @@index([status, startDate])
+}
+
+model CompetitionParticipant {
+  id            String   @id @default(cuid())
+  userId        String
+  competitionId String
+  score         Float    @default(0)
+  rank          Int?
+  joinedAt      DateTime @default(now())
+
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, competitionId])
+  @@index([competitionId, score(sort: Desc)])
+  @@index([competitionId, rank])
+}
+
+model CompetitionInvite {
+  id            String   @id @default(cuid())
+  competitionId String
+  inviteeEmail  String
+  inviteeUserId String?
+  status        String   @default("pending")
+  createdAt     DateTime @default(now())
+
+  competition Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+
+  @@unique([competitionId, inviteeEmail])
+  @@index([inviteeEmail])
+  @@index([status])
+}

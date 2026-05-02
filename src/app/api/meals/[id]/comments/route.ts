@@ -1,0 +1,28 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/auth";
+
+const Body = z.object({ text: z.string().min(1).max(500) });
+
+export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+
+  let body;
+  try { body = Body.parse(await req.json()); }
+  catch { return NextResponse.json({ error: "validation" }, { status: 400 }); }
+
+  const meal = await prisma.mealLog.findUnique({ where: { id: params.id } });
+  if (!meal) return NextResponse.json({ error: "not_found" }, { status: 404 });
+
+  const [comment] = await prisma.$transaction([
+    prisma.mealComment.create({
+      data: { userId: user.id, mealId: params.id, text: body.text },
+      include: { user: { select: { username: true, displayName: true, avatarUrl: true } } },
+    }),
+    prisma.mealLog.update({ where: { id: params.id }, data: { commentCount: { increment: 1 } } }),
+  ]);
+
+  return NextResponse.json({ comment });
+}
