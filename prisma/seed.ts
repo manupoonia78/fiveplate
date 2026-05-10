@@ -4,8 +4,6 @@ import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
-const CITIES = ["Bangalore", "Mumbai", "Delhi", "Pune", "Hyderabad", "Chennai", "Kolkata"];
-
 const USERS = [
   { username: "alice",   displayName: "Alice Sharma",     city: "Bangalore", isVeg: true,  bio: "Veg foodie. Dosa hunter." },
   { username: "rahul",   displayName: "Rahul Mehta",      city: "Mumbai",    isVeg: false, bio: "Mumbai street food + protein goals." },

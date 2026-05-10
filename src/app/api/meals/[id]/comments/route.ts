@@ -24,5 +24,18 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
     prisma.mealLog.update({ where: { id: params.id }, data: { commentCount: { increment: 1 } } }),
   ]);
 
+  if (meal.userId !== user.id) {
+    await prisma.notification.create({
+      data: {
+        type: "COMMENT",
+        recipientId: meal.userId,
+        actorId: user.id,
+        mealId: params.id,
+        commentId: comment.id,
+        preview: body.text.slice(0, 200),
+      },
+    });
+  }
+
   return NextResponse.json({ comment });
 }

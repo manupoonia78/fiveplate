@@ -39,7 +39,11 @@ export default function DishDetail() {
 
       <div className="bg-white rounded-2xl border border-line shadow-soft overflow-hidden mb-4">
         <div className="aspect-[16/9] bg-bg overflow-hidden">
-          <img src={data.meals[0]?.imageUrl} className="w-full h-full object-cover"/>
+          {data.meals[0]?.imageUrl ? (
+            <img src={data.meals[0].imageUrl} className="w-full h-full object-cover"/>
+          ) : (
+            <div className="w-full h-full bg-amber-light/40 grid place-items-center text-amber font-display text-2xl font-bold">{data.name}</div>
+          )}
         </div>
         <div className="p-5">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
@@ -72,7 +76,13 @@ export default function DishDetail() {
           <Link key={m.id} href={`/meal/${m.id}`}
             className="bg-white rounded-2xl border border-line shadow-soft overflow-hidden group hover:shadow-md transition">
             <div className="relative aspect-square bg-bg overflow-hidden">
-              <img src={m.imageUrl} className="w-full h-full object-cover group-hover:scale-105 transition"/>
+              {m.imageUrl ? (
+                <img src={m.imageUrl} className="w-full h-full object-cover group-hover:scale-105 transition"/>
+              ) : (
+                <div className="w-full h-full bg-amber-light/50 grid place-items-center text-amber px-2 text-center">
+                  <span className="font-display font-bold text-sm line-clamp-3">{m.mealName}</span>
+                </div>
+              )}
             </div>
             <div className="p-2.5 space-y-1">
               <div className="flex items-center gap-2">

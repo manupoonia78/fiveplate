@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams, useRouter, notFound } from "next/navigation";
+import { useParams, notFound } from "next/navigation";
 import Link from "next/link";
 import { Loader2, Flame, MapPin } from "lucide-react";
 import { BackButton } from "@/components/BackButton";
@@ -15,7 +15,6 @@ type RowUser = {
 };
 
 export default function FollowersFollowingPage() {
-  const router = useRouter();
   const { username, tab } = useParams<{ username: string; tab: string }>();
   const [data, setData] = useState<{ users: RowUser[]; target?: { displayName: string } } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);

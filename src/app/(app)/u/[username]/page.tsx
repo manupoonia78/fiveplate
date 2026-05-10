@@ -1,22 +1,29 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Flame, Loader2, MapPin, Bookmark, GalleryVerticalEnd, Heart, MessageCircle, Pencil } from "lucide-react";
+import { Flame, Loader2, Lock, MapPin, Bookmark, GalleryVerticalEnd, Heart, MessageCircle, Pencil, LogOut } from "lucide-react";
 import { cn, timeAgo } from "@/lib/utils";
 import { BackButton } from "@/components/BackButton";
 import { Avatar } from "@/components/Avatar";
 import { NutritionPanel } from "@/components/NutritionPanel";
 import { GoalsPanel } from "@/components/GoalsPanel";
+import { DailyInsight } from "@/components/DailyInsight";
 
 type Tab = "meals" | "saved";
 
 export default function ProfilePage() {
   const { username } = useParams<{ username: string }>();
+  const router = useRouter();
   const [data, setData] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>("meals");
+
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/"); router.refresh();
+  }
 
   async function load() {
     const r = await fetch(`/api/users/${username}`);
@@ -81,7 +88,15 @@ export default function ProfilePage() {
           )}
         </div>
 
-        <h1 className="font-display text-2xl font-bold">{u.displayName}</h1>
+        <div className="flex items-center gap-2">
+          <h1 className="font-display text-2xl font-bold flex-1 min-w-0 truncate">{u.displayName}</h1>
+          {data.isMe && (
+            <button onClick={logout} title="Logout"
+              className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-ink-muted hover:text-terra px-2.5 py-1.5 rounded-full border border-line hover:border-terra/30 hover:bg-terra-light/40 transition">
+              <LogOut className="w-3.5 h-3.5"/> Logout
+            </button>
+          )}
+        </div>
         <div className="text-ink-muted text-sm">@{u.username}</div>
 
         {(u.city || u.isVeg || (u.dietaryTags?.length ?? 0) > 0) && (
@@ -106,27 +121,32 @@ export default function ProfilePage() {
       </div>
 
       <div className="px-4">
-      {/* Goals progress (only meaningful if goals are set) */}
-      <GoalsPanel
-        username={u.username}
-        isMe={data.isMe}
-        goals={{
-          calories: u.dailyCalories,
-          protein: u.dailyProteinG,
-          carbs: u.dailyCarbsG,
-          fat: u.dailyFatG,
-        }}
-        meta={{
-          goalType: u.goalType,
-          weightKg: u.weightKg,
-          targetWeightKg: u.targetWeightKg,
-          targetTimeWeeks: u.targetTimeWeeks,
-          planSummary: u.planSummary,
-          planTips: u.planTips ?? [],
-          planWarnings: u.planWarnings ?? [],
-          goalsSetAt: u.goalsSetAt,
-        }}
-      />
+      {/* Daily AI insight — owner only, one Gemini call per user per day. */}
+      {data.isMe && <DailyInsight/>}
+
+      {/* The user's plan (goals, weight targets, AI summary) is private — only the owner sees it. */}
+      {data.isMe && (
+        <GoalsPanel
+          username={u.username}
+          isMe={data.isMe}
+          goals={{
+            calories: u.dailyCalories,
+            protein: u.dailyProteinG,
+            carbs: u.dailyCarbsG,
+            fat: u.dailyFatG,
+          }}
+          meta={{
+            goalType: u.goalType,
+            weightKg: u.weightKg,
+            targetWeightKg: u.targetWeightKg,
+            targetTimeWeeks: u.targetTimeWeeks,
+            planSummary: u.planSummary,
+            planTips: u.planTips ?? [],
+            planWarnings: u.planWarnings ?? [],
+            goalsSetAt: u.goalsSetAt,
+          }}
+        />
+      )}
 
       {/* Nutrition consumed */}
       <NutritionPanel username={u.username}/>
@@ -159,10 +179,21 @@ export default function ProfilePage() {
               <Link key={m.id} href={`/meal/${m.id}`}
                 className="bg-white rounded-2xl border border-line shadow-soft overflow-hidden hover:shadow-md transition group">
                 <div className="relative aspect-square bg-bg overflow-hidden">
-                  <img src={m.imageUrl} className="w-full h-full object-cover group-hover:scale-105 transition"/>
+                  {m.imageUrl ? (
+                    <img src={m.imageUrl} className="w-full h-full object-cover group-hover:scale-105 transition"/>
+                  ) : (
+                    <div className="w-full h-full bg-amber-light/50 grid place-items-center text-amber px-3 text-center">
+                      <span className="font-display font-bold text-sm line-clamp-3">{m.mealName}</span>
+                    </div>
+                  )}
                   {m.mealType && (
                     <span className="absolute top-2 left-2 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-white/95 text-ink-muted uppercase backdrop-blur">
                       {m.mealType}
+                    </span>
+                  )}
+                  {data.isMe && m.isPublic === false && (
+                    <span className="absolute top-2 right-2 text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-forest/90 text-white flex items-center gap-1 backdrop-blur">
+                      <Lock className="w-2.5 h-2.5"/> Only me
                     </span>
                   )}
                 </div>
@@ -200,7 +231,13 @@ export default function ProfilePage() {
             {data.saved.map((m: any) => (
               <Link key={m.id} href={`/meal/${m.id}`}
                 className="bg-white rounded-2xl border border-line shadow-soft p-3 flex gap-3 hover:shadow-md transition">
-                <img src={m.imageUrl} className="w-20 h-20 rounded-xl object-cover shrink-0"/>
+                {m.imageUrl ? (
+                  <img src={m.imageUrl} className="w-20 h-20 rounded-xl object-cover shrink-0"/>
+                ) : (
+                  <div className="w-20 h-20 rounded-xl bg-amber-light/50 grid place-items-center shrink-0 text-amber text-[10px] font-bold px-1 text-center">
+                    <span className="line-clamp-3">{m.mealName}</span>
+                  </div>
+                )}
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-sm truncate">{m.mealName}</div>
                   <div className="text-xs text-ink-muted">by @{m.user.username}</div>

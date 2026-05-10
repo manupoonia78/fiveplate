@@ -23,13 +23,13 @@ export async function GET(_req: NextRequest, { params }: { params: { username: s
 
   const [meals, followerCount, followingCount, isFollowing, mealsByDay, savedRows] = await Promise.all([
     prisma.mealLog.findMany({
-      where: { userId: user.id, isPublic: true },
+      where: isMe ? { userId: user.id } : { userId: user.id, isPublic: true },
       orderBy: { createdAt: "desc" },
       take: 24,
       select: {
         id: true, imageUrl: true, mealName: true, mealType: true, cuisine: true,
         caloriesKcal: true, proteinG: true, carbsG: true, fatG: true,
-        likeCount: true, commentCount: true, createdAt: true,
+        likeCount: true, commentCount: true, createdAt: true, isPublic: true,
       },
     }),
     prisma.follow.count({ where: { followingId: user.id } }),
@@ -71,8 +71,27 @@ export async function GET(_req: NextRequest, { params }: { params: { username: s
     streakCounts[row.d.toISOString().slice(0, 10)] = Number(row.count);
   }
 
+  // Plan + goal targets are private — only the owner can see them.
+  const safeUser = isMe
+    ? user
+    : {
+        ...user,
+        dailyCalories: null,
+        dailyProteinG: null,
+        dailyCarbsG: null,
+        dailyFatG: null,
+        goalType: null,
+        weightKg: null,
+        targetWeightKg: null,
+        targetTimeWeeks: null,
+        planSummary: null,
+        planTips: [],
+        planWarnings: [],
+        goalsSetAt: null,
+      };
+
   return NextResponse.json({
-    user,
+    user: safeUser,
     meals,
     saved,
     followerCount,

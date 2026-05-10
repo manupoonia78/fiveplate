@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, Share2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { ShareOverlayModal } from "./ShareOverlayModal";
 
 type Period = "day" | "week" | "month";
 
@@ -28,6 +29,7 @@ export function NutritionPanel({ username }: { username: string }) {
   const [period, setPeriod] = useState<Period>("week");
   const [data, setData] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [shareOpen, setShareOpen] = useState(false);
 
   useEffect(() => {
     setLoading(true);
@@ -39,20 +41,37 @@ export function NutritionPanel({ username }: { username: string }) {
 
   return (
     <div className="bg-white rounded-2xl border border-line shadow-soft p-4 mb-4">
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex items-center justify-between mb-3 gap-2">
         <div className="font-semibold text-sm">Nutrition</div>
-        <div className="flex gap-1 bg-bg rounded-full p-0.5">
-          {TABS.map((t) => (
-            <button key={t.id} onClick={() => setPeriod(t.id)}
-              className={cn(
-                "px-2.5 py-1 rounded-full text-[11px] font-semibold transition",
-                period === t.id ? "bg-white shadow-soft text-ink" : "text-ink-muted hover:text-ink"
-              )}>
-              {t.label}
-            </button>
-          ))}
+        <div className="flex items-center gap-1.5">
+          <div className="flex gap-1 bg-bg rounded-full p-0.5">
+            {TABS.map((t) => (
+              <button key={t.id} onClick={() => setPeriod(t.id)}
+                className={cn(
+                  "px-2.5 py-1 rounded-full text-[11px] font-semibold transition",
+                  period === t.id ? "bg-white shadow-soft text-ink" : "text-ink-muted hover:text-ink"
+                )}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={() => setShareOpen(true)}
+            disabled={!data || data.mealCount === 0}
+            aria-label="Share to Instagram"
+            className="w-7 h-7 grid place-items-center rounded-full bg-bg text-ink-muted hover:text-ink hover:bg-line disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <Share2 className="w-3.5 h-3.5"/>
+          </button>
         </div>
       </div>
+
+      <ShareOverlayModal
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        stats={data}
+        username={username}
+      />
 
       {loading && (
         <div className="py-8 text-center"><Loader2 className="w-5 h-5 animate-spin mx-auto text-ink-faint"/></div>

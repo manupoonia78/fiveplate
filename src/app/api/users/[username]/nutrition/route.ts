@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/auth";
 
 type Period = "day" | "week" | "month";
 
@@ -30,9 +31,14 @@ export async function GET(req: NextRequest, { params }: { params: { username: st
   });
   if (!user) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
+  const me = await getCurrentUser();
+  const isMe = me?.id === user.id;
+
   const start = periodStart(period);
   const meals = await prisma.mealLog.findMany({
-    where: { userId: user.id, createdAt: { gte: start } },
+    where: isMe
+      ? { userId: user.id, createdAt: { gte: start } }
+      : { userId: user.id, createdAt: { gte: start }, isPublic: true },
     select: {
       caloriesKcal: true, proteinG: true, carbsG: true, fatG: true,
       fiberG: true, sugarG: true, sodiumMg: true,

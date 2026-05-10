@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Trophy, Users, Clock, MapPin, Flame, Sparkles } from "lucide-react";
-import { formatDistanceToNow, formatDistanceToNowStrict, intervalToDuration } from "date-fns";
+import { formatDistanceToNow, formatDistanceToNowStrict } from "date-fns";
 import { cn } from "@/lib/utils";
 import { CompeteToggle } from "@/components/CompeteToggle";
 

@@ -73,9 +73,6 @@ function LoginInner() {
       <button className="btn-primary w-full py-3" disabled={loading}>
         {loading ? "Signing in…" : "Sign in →"}
       </button>
-      <div className="text-xs text-center text-ink-faint">
-        Try <span className="font-semibold text-ink">alice</span> · <span className="font-semibold text-ink">password123</span> for the demo
-      </div>
       <div className="text-sm text-center text-ink-muted">
         New here? <Link className="text-amber font-semibold" href="/signup">Create an account</Link>
       </div>

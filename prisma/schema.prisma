@@ -40,6 +40,11 @@ enum CompetitionScope {
   INVITED
 }
 
+enum NotificationType {
+  LIKE
+  COMMENT
+}
+
 // USER
 model User {
   id            String    @id @default(cuid())
@@ -93,6 +98,8 @@ model User {
   saves         MealSave[]
   streakLogs    StreakLog[]
   createdComps  Competition[] @relation("creator")
+  notifsReceived Notification[] @relation("recipientNotifs")
+  notifsActed    Notification[] @relation("actorNotifs")
 
   @@index([username])
   @@index([city])
@@ -115,7 +122,7 @@ model Follow {
 model MealLog {
   id              String    @id @default(cuid())
   userId          String
-  imageUrl        String
+  imageUrl        String?
   caption         String?   @db.VarChar(300)
   location        String?   @db.VarChar(100)
   mealType        MealType?
@@ -144,6 +151,13 @@ model MealLog {
 
   competitionId   String?
 
+  // When a meal is shared with friends, every participant (including the
+  // creator) gets their own MealLog row with macros divided by N. Sibling
+  // rows share the same sharedGroupId so we can show "shared with X, Y" on
+  // the meal detail.
+  sharedGroupId   String?
+  sharedById      String?
+
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -152,12 +166,15 @@ model MealLog {
   likes       MealLike[]
   comments    MealComment[]
   saves       MealSave[]
+  notifs      Notification[]
+  items       MealItem[]
 
   @@index([userId])
   @@index([createdAt(sort: Desc)])
   @@index([competitionId])
   @@index([userId, createdAt(sort: Desc)])
   @@index([isPublic, createdAt(sort: Desc)])
+  @@index([sharedGroupId])
 }
 
 model MealLike {
@@ -273,3 +290,137 @@ model CompetitionInvite {
   @@index([inviteeEmail])
   @@index([status])
 }
+
+// In-app notifications. Created when someone interacts with the recipient's
+// meal (like / comment). The actor is the user who took the action.
+model Notification {
+  id          String           @id @default(cuid())
+  type        NotificationType
+  recipientId String
+  actorId     String
+  mealId      String?
+  commentId   String?
+  preview     String?          @db.VarChar(200)
+  readAt      DateTime?
+  createdAt   DateTime         @default(now())
+
+  recipient User     @relation("recipientNotifs", fields: [recipientId], references: [id], onDelete: Cascade)
+  actor     User     @relation("actorNotifs",     fields: [actorId],     references: [id], onDelete: Cascade)
+  meal      MealLog? @relation(fields: [mealId],  references: [id], onDelete: SetNull)
+
+  @@index([recipientId, createdAt(sort: Desc)])
+  @@index([recipientId, readAt])
+}
+
+// ─── Food matching layer ────────────────────────────────────────────────
+// Vector columns are declared via raw SQL migration; Prisma can't
+// generate the `vector(1536)` type or the IVFFlat index. We expose
+// embedding as `Unsupported` so reads/writes work via raw SQL but the
+// rest of the row is type-safe.
+
+// Legacy Food table — retained only as the FK target for historical
+// MealItem.foodId values. New writes set foodId=null; no new lookups
+// touch this table. Safe to drop in a future migration once historical
+// rows are no longer needed.
+model Food {
+  id                Int      @id @default(autoincrement())
+  name              String
+  nameAliases       String[]
+  category          String?
+  subcategory       String?
+  source            String?
+  kind              String   @default("unknown")
+  caloriesPer100g   Float?
+  proteinPer100g    Float?
+  carbsPer100g      Float?
+  fatPer100g        Float?
+  fiberPer100g      Float?
+  sugarPer100g      Float?
+  sodiumPer100mg    Float?
+  defaultServingG   Float?
+  servingDescription String?
+  isVerified        Boolean  @default(false)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  mealItems         MealItem[]
+  aliases           FoodAlias[]
+
+  @@index([category])
+  @@index([source])
+  @@index([kind])
+}
+
+// Composite/prepared-dish cache. Stores TOTAL macros for one standard
+// serving (not per-100g) because composite dishes have unstable per-100g
+// numbers — recipe ratios vary. Grows organically: every user-confirmed
+// or user-edited Gemini macro lookup writes a row.
+model Dish {
+  id                  Int      @id @default(autoincrement())
+  name                String   @unique               // normalized canonical name (lowercased, trimmed)
+  displayName         String                          // user-facing capitalization
+  aliases             String[]                        // normalized aliases for exact-string lookup
+  cuisine             String?
+  standardServingG    Float                           // grams represented by the macros below
+  servingLabel        String?                         // "1 plate", "1 bowl", etc.
+  kcalPerServing      Float
+  proteinG            Float
+  carbsG              Float
+  fatG                Float
+  fiberG              Float?
+  ingredientsHint     String[]                        // ingredient breakdown from Gemini (for plausibility checks)
+  source              String                          // 'gemini-confirmed-by-user' | 'gemini-edited-by-user' | 'admin-curated'
+  confirmedCount      Int      @default(1)            // bumped each time a user saves without editing macros
+  editedCount         Int      @default(0)            // bumped each time a user saves with material edits
+  trusted             Boolean  @default(false)        // confirmedCount >= 3 with low edit rate → stop asking for confirmation
+  embedding           Unsupported("vector(768)")?     // for fuzzy spelling matches across dish names
+  embeddingText       String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([cuisine])
+  @@index([trusted])
+}
+
+model FoodAlias {
+  id              Int      @id @default(autoincrement())
+  alias           String   @unique
+  canonicalFoodId Int
+  correctionCount Int      @default(1)
+  confidence      Float    @default(1.0)
+  createdAt       DateTime @default(now())
+  lastSeen        DateTime @default(now())
+
+  food            Food     @relation(fields: [canonicalFoodId], references: [id], onDelete: Cascade)
+
+  @@index([canonicalFoodId])
+}
+
+// One row per identified food in a snap. Sits under MealLog so existing
+// totals + feeds stay untouched, but lets us track per-item matches.
+model MealItem {
+  id                  String   @id @default(cuid())
+  mealLogId           String
+  foodId              Int?
+  geminiIdentifiedName String
+  matchedFoodName     String?
+  similarityScore     Float?
+  matchWasAuto        Boolean  @default(false)
+  quantityG           Float
+  quantityDescription String?
+  caloriesKcal        Float
+  proteinG            Float
+  carbsG              Float
+  fatG                Float
+  fiberG              Float?
+  userConfirmed       Boolean  @default(false)
+  userCorrectedToId   Int?
+  createdAt           DateTime @default(now())
+
+  mealLog             MealLog  @relation(fields: [mealLogId], references: [id], onDelete: Cascade)
+  food                Food?    @relation(fields: [foodId],    references: [id], onDelete: SetNull)
+
+  @@index([mealLogId])
+  @@index([foodId])
+}
+

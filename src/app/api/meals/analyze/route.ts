@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { analyzeFood } from "@/lib/ai/analyzeFood";
+import { analyzeMeal } from "@/lib/ai/analyzeMeal";
 import { saveUpload } from "@/lib/upload";
 import { rateLimit } from "@/lib/ratelimit";
 
 export const runtime = "nodejs";
+// New analyzer fans out into multiple Gemini calls (vision + batch embed +
+// per-item macros + retries). Default Vercel Hobby cap is 10s — bump to
+// 60s so worst-case cold-cache vision logs don't time out.
+export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   const user = await getCurrentUser();
@@ -18,26 +22,30 @@ export async function POST(req: NextRequest) {
   const file = form.get("image");
   const rawName = (form.get("name") ?? "").toString().trim();
 
-  if (!(file instanceof File)) {
-    return NextResponse.json({ error: "missing_image" }, { status: 400 });
-  }
-  // Name is just a hint to the AI — we don't require it. Cap length so we
-  // don't ship an absurd prompt; otherwise accept any script (Hindi, etc.)
-  // or extra context the user wants to add.
+  const hasFile = file instanceof File;
   const dishHint = rawName.length > 200 ? rawName.slice(0, 200) : rawName;
-  if (file.size > 8 * 1024 * 1024) {
-    return NextResponse.json({ error: "image_too_large" }, { status: 413 });
+
+  if (!hasFile && !dishHint) {
+    return NextResponse.json({ error: "missing_input" }, { status: 400 });
   }
 
-  const buf = Buffer.from(await file.arrayBuffer());
-  const ext = (file.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
-  const imageUrl = await saveUpload(buf, ext);
-
-  const base64 = buf.toString("base64");
+  let imageUrl: string | null = null;
+  let base64: string | null = null;
+  let mime = "image/jpeg";
+  if (hasFile) {
+    if (file.size > 8 * 1024 * 1024) {
+      return NextResponse.json({ error: "image_too_large" }, { status: 413 });
+    }
+    const buf = Buffer.from(await file.arrayBuffer());
+    const ext = (file.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
+    imageUrl = await saveUpload(buf, ext);
+    base64 = buf.toString("base64");
+    mime = file.type || "image/jpeg";
+  }
 
   let analysis;
   try {
-    analysis = await analyzeFood(base64, file.type || "image/jpeg", dishHint);
+    analysis = await analyzeMeal(base64, mime, dishHint, { userId: user.id });
   } catch (e) {
     return NextResponse.json(
       { error: "ai_failed", message: e instanceof Error ? e.message : "AI analysis failed", imageUrl },

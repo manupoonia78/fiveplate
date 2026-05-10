@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 
-export function BackButton({ fallback = "/feed" }: { fallback?: string }) {
+type Props = { fallback?: string; variant?: "inline" | "overlay" };
+
+export function BackButton({ fallback = "/feed", variant = "inline" }: Props) {
   const router = useRouter();
 
   function go() {
@@ -13,6 +15,21 @@ export function BackButton({ fallback = "/feed" }: { fallback?: string }) {
     } else {
       router.push(fallback);
     }
+  }
+
+  // Overlay variant: a circular blurred pill that stays legible over photos
+  // and dark gradients (used on hero images for posts/competitions).
+  if (variant === "overlay") {
+    return (
+      <button
+        type="button"
+        onClick={go}
+        aria-label="Go back"
+        className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/90 text-ink shadow-soft backdrop-blur ring-1 ring-black/5 hover:bg-white active:scale-95 transition"
+      >
+        <ChevronLeft className="w-5 h-5"/>
+      </button>
+    );
   }
 
   return (

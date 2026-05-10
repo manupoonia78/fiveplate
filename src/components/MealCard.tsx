@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Heart, MessageCircle, Bookmark, Trophy } from "lucide-react";
+import { Heart, MessageCircle, Bookmark, Trophy, Users } from "lucide-react";
 import { useState } from "react";
 import { timeAgo } from "@/lib/utils";
 import { Avatar } from "@/components/Avatar";
 
 export type MealForCard = {
   id: string;
-  imageUrl: string;
+  imageUrl: string | null;
   caption?: string | null;
   mealName: string;
   mealType?: string | null;
@@ -27,6 +27,7 @@ export type MealForCard = {
   saved?: boolean;
   user: { username: string; displayName: string; avatarUrl?: string | null };
   competition?: { id: string; title: string } | null;
+  sharedWith?: { id: string; username: string; displayName: string; avatarUrl?: string | null }[];
 };
 
 // Stop a click from bubbling to the card's onClick (so nested links/buttons
@@ -97,9 +98,11 @@ export default function MealCard({ meal }: { meal: MealForCard }) {
       </div>
 
       {/* Image */}
-      <div className="bg-bg">
-        <img src={meal.imageUrl} alt={meal.mealName} className="w-full aspect-[4/3] object-cover"/>
-      </div>
+      {meal.imageUrl && (
+        <div className="bg-bg">
+          <img src={meal.imageUrl} alt={meal.mealName} className="w-full aspect-[4/3] object-cover"/>
+        </div>
+      )}
 
       {/* Body */}
       <div className="px-4 pt-3 pb-4 space-y-3">
@@ -108,17 +111,38 @@ export default function MealCard({ meal }: { meal: MealForCard }) {
             <span className="font-semibold">{meal.mealName}</span>
             {meal.aiConfidence && <span className="pill text-[10px]">AI · {meal.aiConfidence}</span>}
           </div>
+          {meal.sharedWith && meal.sharedWith.length > 0 && (
+            <div className="flex items-center gap-1.5 flex-wrap text-[11px] text-ink-muted mt-1">
+              <Users className="w-3 h-3 text-forest"/>
+              <span>Shared with</span>
+              {meal.sharedWith.slice(0, 3).map((p, i) => (
+                <span key={p.id}>
+                  <Link href={`/u/${p.username}`} onClick={stop} className="font-semibold text-ink hover:text-amber">@{p.username}</Link>
+                  {i < Math.min(meal.sharedWith!.length, 3) - 1 && <span>,</span>}
+                </span>
+              ))}
+              {meal.sharedWith.length > 3 && <span>+{meal.sharedWith.length - 3} more</span>}
+              <span className="text-ink-faint">· 1/{meal.sharedWith.length + 1} each</span>
+            </div>
+          )}
           {meal.caption && <p className="text-sm text-ink-muted mt-1">{meal.caption}</p>}
         </div>
 
         <div className="flex items-center justify-between bg-bg rounded-xl px-3 py-2">
-          <Macro label="Cal" v={meal.caloriesKcal} c="#BA7517"/>
-          <Sep/>
-          <Macro label="Protein" v={`${Math.round(meal.proteinG)}g`} c="#0F6E56"/>
-          <Sep/>
-          <Macro label="Carbs" v={`${Math.round(meal.carbsG)}g`} c="#BA7517"/>
-          <Sep/>
-          <Macro label="Fat" v={`${Math.round(meal.fatG)}g`} c="#993C1D"/>
+          {(() => {
+            // Display the FULL meal macros on the post; the per-eater split
+            // still drives each user's intake totals (stored split in the DB).
+            const eaters = (meal.sharedWith?.length ?? 0) + 1;
+            return <>
+              <Macro label="Cal" v={Math.round(meal.caloriesKcal * eaters)} c="#BA7517"/>
+              <Sep/>
+              <Macro label="Protein" v={`${Math.round(meal.proteinG * eaters)}g`} c="#0F6E56"/>
+              <Sep/>
+              <Macro label="Carbs" v={`${Math.round(meal.carbsG * eaters)}g`} c="#BA7517"/>
+              <Sep/>
+              <Macro label="Fat" v={`${Math.round(meal.fatG * eaters)}g`} c="#993C1D"/>
+            </>;
+          })()}
           {meal.mealType && <>
             <Sep/>
             <span className="text-[10px] font-semibold text-ink-muted bg-white rounded-full px-2 py-0.5 border border-line uppercase">{meal.mealType}</span>

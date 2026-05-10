@@ -32,7 +32,9 @@ export default function NewCompetitionPage() {
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error || "Failed"); return; }
-      router.push(`/competitions/${data.competition.id}`);
+      // replace (not push) so hitting Back from the detail page goes to
+      // /competitions, not back into this form.
+      router.replace(`/competitions/${data.competition.id}`);
     } finally { setLoading(false); }
   }
 

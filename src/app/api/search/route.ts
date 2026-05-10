@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getCurrentUser } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const q = (url.searchParams.get("q") || "").trim();
   if (q.length < 2) return NextResponse.json({ q, dishes: [], people: [], places: [] });
+  const me = await getCurrentUser();
 
   const like = `%${q}%`;
 
@@ -45,13 +47,26 @@ export async function GET(req: NextRequest) {
     `,
   ]);
 
+  let followingIds = new Set<string>();
+  if (me && people.length) {
+    const f = await prisma.follow.findMany({
+      where: { followerId: me.id, followingId: { in: people.map((p) => p.id) } },
+      select: { followingId: true },
+    });
+    followingIds = new Set(f.map((x) => x.followingId));
+  }
+
   return NextResponse.json({
     q,
     dishes: dishesRaw.map((d) => ({
       name: d.name, cuisine: d.cuisine,
       logCount: Number(d.log_count), sampleImage: d.sample_image,
     })),
-    people,
+    people: people.map((p) => ({
+      ...p,
+      isFollowing: followingIds.has(p.id),
+      isMe: me?.id === p.id,
+    })),
     places: placesRaw.map((p) => ({
       location: p.location, logCount: Number(p.log_count),
     })),

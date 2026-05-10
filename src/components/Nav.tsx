@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { Home, Trophy, Search, User as UserIcon, PlusCircle, LogOut, Flame } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { Home, Trophy, Search, User as UserIcon, PlusCircle, Flame } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/Avatar";
+import { NotificationsBell } from "@/components/NotificationsBell";
 
 type Me = {
   username: string;
@@ -18,7 +19,6 @@ const HIDE_NAV_PREFIXES = ["/goals/plan"];
 
 export default function Nav({ me }: { me: Me }) {
   const path = usePathname();
-  const router = useRouter();
 
   if (HIDE_NAV_PREFIXES.some((p) => path === p || path.startsWith(p + "/"))) {
     return null;
@@ -31,11 +31,6 @@ export default function Nav({ me }: { me: Me }) {
     { href: "/competitions", label: "Compete", icon: Trophy },
     { href: `/u/${me.username}`, label: "Me", icon: UserIcon },
   ];
-
-  async function logout() {
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/"); router.refresh();
-  }
 
   return (
     <>
@@ -54,9 +49,7 @@ export default function Nav({ me }: { me: Me }) {
             <Link href={`/u/${me.username}`}>
               <Avatar url={me.avatarUrl} name={me.displayName} size="xs"/>
             </Link>
-            <button onClick={logout} title="Logout" className="w-8 h-8 grid place-items-center rounded-full hover:bg-white text-ink-muted">
-              <LogOut className="w-4 h-4"/>
-            </button>
+            <NotificationsBell/>
           </div>
         </div>
       </header>

@@ -75,7 +75,13 @@ export default function PlaceDetail() {
           <Link key={m.id} href={`/meal/${m.id}`}
             className="bg-white rounded-2xl border border-line shadow-soft overflow-hidden group hover:shadow-md transition">
             <div className="relative aspect-square bg-bg overflow-hidden">
-              <img src={m.imageUrl} className="w-full h-full object-cover group-hover:scale-105 transition"/>
+              {m.imageUrl ? (
+                <img src={m.imageUrl} className="w-full h-full object-cover group-hover:scale-105 transition"/>
+              ) : (
+                <div className="w-full h-full bg-amber-light/50 grid place-items-center text-amber px-2 text-center">
+                  <span className="font-display font-bold text-sm line-clamp-3">{m.mealName}</span>
+                </div>
+              )}
             </div>
             <div className="p-2.5">
               <div className="font-semibold text-xs truncate">{m.mealName}</div>

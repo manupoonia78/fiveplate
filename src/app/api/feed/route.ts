@@ -27,7 +27,18 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  let where: any = { isPublic: true };
+  // Shared meals create one row per eater. We only want the creator's row
+  // (userId === sharedById) to appear in the feed, with sibling eaters
+  // attached as `sharedWith`. Non-shared meals have sharedGroupId=null and
+  // are always included.
+  const dedupeShared = {
+    OR: [
+      { sharedGroupId: null },
+      { sharedById: { equals: prisma.mealLog.fields.userId } },
+    ],
+  };
+
+  let where: any = { isPublic: true, ...dedupeShared };
   if (filter === "following" && user) {
     const follows = await prisma.follow.findMany({
       where: { followerId: user.id },
@@ -35,9 +46,9 @@ export async function GET(req: NextRequest) {
     });
     const ids = follows.map((f) => f.followingId);
     if (!ids.length) return NextResponse.json({ meals: [], nextCursor: null });
-    where = { isPublic: true, userId: { in: ids } };
+    where = { isPublic: true, userId: { in: ids }, ...dedupeShared };
   } else if (filter === "competitions") {
-    where = { isPublic: true, competitionId: { not: null } };
+    where = { isPublic: true, competitionId: { not: null }, ...dedupeShared };
   }
 
   const meals = await prisma.mealLog.findMany({
@@ -53,7 +64,33 @@ export async function GET(req: NextRequest) {
 
   const nextCursor = meals.length > PAGE ? meals[PAGE].id : null;
   const page = meals.slice(0, PAGE);
-  const data = { meals: page, nextCursor };
+
+  // Hydrate sharedWith for any shared meal in the page.
+  const sharedGroupIds = page.map((m) => m.sharedGroupId).filter(Boolean) as string[];
+  let sharedByGroup: Record<string, { id: string; username: string; displayName: string; avatarUrl: string | null }[]> = {};
+  if (sharedGroupIds.length) {
+    const siblings = await prisma.mealLog.findMany({
+      where: { sharedGroupId: { in: sharedGroupIds } },
+      select: {
+        sharedGroupId: true,
+        userId: true,
+        sharedById: true,
+        user: { select: { id: true, username: true, displayName: true, avatarUrl: true } },
+      },
+    });
+    for (const s of siblings) {
+      // Skip the creator — sharedWith is the *other* eaters.
+      if (s.userId === s.sharedById) continue;
+      const k = s.sharedGroupId!;
+      (sharedByGroup[k] ||= []).push(s.user);
+    }
+  }
+  const annotated = page.map((m) => ({
+    ...m,
+    sharedWith: m.sharedGroupId ? (sharedByGroup[m.sharedGroupId] ?? []) : [],
+  }));
+
+  const data = { meals: annotated, nextCursor };
 
   if (cacheKey) {
     await safeRedis(async (r) => r.set(cacheKey, JSON.stringify(data), "EX", 30), undefined);

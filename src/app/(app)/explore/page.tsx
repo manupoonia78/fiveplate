@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Search, TrendingUp, MapPin, Users, Loader2, Flame, X } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
-import { cn } from "@/lib/utils";
 
 type Dish = { name: string; cuisine: string | null; logCount: number; avgCal: number; avgProtein: number; avgCarbs: number; avgFat: number; sampleImage: string };
 type Place = { location: string; logCount: number; userCount?: number; sampleImage?: string; sampleDish?: string };
@@ -33,6 +32,13 @@ export default function ExplorePage() {
       const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
       const d = await res.json();
       setSearchResults({ dishes: d.dishes, places: d.places, people: d.people });
+      setFollowing((f) => {
+        const next = { ...f };
+        for (const p of d.people || []) {
+          if (p.isFollowing && next[p.username] === undefined) next[p.username] = true;
+        }
+        return next;
+      });
       setSearching(false);
     }, 250);
     return () => clearTimeout(t);

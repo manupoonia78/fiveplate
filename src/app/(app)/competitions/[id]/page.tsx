@@ -81,7 +81,6 @@ export default function CompetitionDetail() {
   const myRow = me ? c.participants.find((p: any) => p.user.id === me.id) : null;
   const myRank = myRow?.rank ?? null;
   const myScore = myRow?.score ?? 0;
-  const top1 = c.participants[0];
   const target = c.targetMetric;
 
   return (
@@ -98,7 +97,7 @@ export default function CompetitionDetail() {
           <div className="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/30 to-transparent"/>
         </div>
         <div className="absolute top-3 left-3 z-10">
-          <BackButton fallback="/competitions"/>
+          <BackButton fallback="/competitions" variant="overlay"/>
         </div>
         <div className="absolute inset-x-0 bottom-0 px-4 pb-4 text-white">
           <div className="flex flex-wrap items-center gap-1.5 mb-2">
@@ -119,23 +118,15 @@ export default function CompetitionDetail() {
       </div>
 
       {/* Body */}
-      <div className="px-4 pt-4 pb-24">
+      <div className="px-4 pt-4 pb-32">
         {/* Status bar with progress */}
         <div className="bg-white rounded-2xl border border-line shadow-soft p-4 mb-3 -mt-6 relative">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="grid grid-cols-3 gap-3 flex-1">
-              <Stat label="Joined" value={c.participantCount} icon={<Users className="w-3.5 h-3.5"/>}/>
-              <Stat label={ended ? "Ended" : notStarted ? "Starts in" : "Time left"}
-                value={
-                  ended
-                    ? formatDistanceToNowStrict(new Date(c.endDate))
-                    : notStarted
-                    ? formatDistanceToNowStrict(new Date(c.startDate))
-                    : formatDistanceToNowStrict(new Date(c.endDate))
-                }
-                icon={<Clock className="w-3.5 h-3.5"/>}/>
-              <Stat label="Progress" value={`${progress}%`} icon={<Calendar className="w-3.5 h-3.5"/>}/>
-            </div>
+          <div className="grid grid-cols-3 gap-3 mb-3">
+            <Stat label="Joined" value={c.participantCount} icon={<Users className="w-3.5 h-3.5"/>}/>
+            <Stat label={ended ? "Ended" : notStarted ? "Starts in" : "Time left"}
+              value={formatDistanceToNowStrict(new Date(notStarted ? c.startDate : c.endDate))}
+              icon={<Clock className="w-3.5 h-3.5"/>}/>
+            <Stat label="Progress" value={`${progress}%`} icon={<Calendar className="w-3.5 h-3.5"/>}/>
           </div>
           {/* Timeline progress */}
           <div className="h-1.5 rounded-full bg-bg overflow-hidden">
@@ -152,21 +143,20 @@ export default function CompetitionDetail() {
         {data.joined && me && (
           <div className="rounded-2xl p-4 mb-3 text-white relative overflow-hidden"
             style={{ background: `linear-gradient(135deg, ${accent}, #1C1C1A)` }}>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between gap-2">
               <div className="text-[10px] uppercase tracking-wider font-bold opacity-80">Your standing</div>
-            </div>
-            <div className="flex items-end gap-3 mt-2">
-              <div className="font-display text-4xl font-bold">{myRank ? `#${myRank}` : "—"}</div>
-              <div className="pb-1">
-                <div className="text-2xl font-bold tabular-nums">{Math.round(myScore).toLocaleString()}</div>
-                <div className="text-[10px] uppercase tracking-wider opacity-80 font-semibold">{TYPE_UNIT[c.type]}</div>
-              </div>
               {target && (
-                <div className="ml-auto pb-1 text-right">
-                  <div className="text-[10px] uppercase tracking-wider opacity-80 font-semibold">Target</div>
-                  <div className="text-sm font-semibold">{Math.round(target).toLocaleString()} {TYPE_UNIT[c.type]}</div>
+                <div className="text-[10px] uppercase tracking-wider font-semibold opacity-80">
+                  Target {Math.round(target).toLocaleString()} {TYPE_UNIT[c.type]}
                 </div>
               )}
+            </div>
+            <div className="flex items-baseline gap-3 mt-2 flex-wrap">
+              <div className="font-display text-4xl font-bold leading-none">{myRank ? `#${myRank}` : "—"}</div>
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-2xl font-bold tabular-nums leading-none">{Math.round(myScore).toLocaleString()}</span>
+                <span className="text-[10px] uppercase tracking-wider opacity-80 font-semibold">{TYPE_UNIT[c.type]}</span>
+              </div>
             </div>
             {target && (
               <div className="mt-3">
@@ -199,7 +189,7 @@ export default function CompetitionDetail() {
               <Trophy className="w-4 h-4 text-amber"/>
               <h2 className="font-display text-lg font-bold">Leaderboard</h2>
               <span className="ml-auto text-[10px] uppercase tracking-wider text-ink-faint font-semibold">
-                ranked by {TYPE_LABEL[c.type]?.toLowerCase()}
+                by {TYPE_UNIT[c.type]}
               </span>
             </div>
 
@@ -215,7 +205,7 @@ export default function CompetitionDetail() {
                       "flex items-center gap-3 p-3 border-b border-line last:border-0 hover:bg-bg",
                       isMe && "bg-amber-light/40"
                     )}>
-                    <div className="w-7 text-center text-xs font-bold text-ink-faint">#{rank}</div>
+                    <div className="w-8 text-center text-xs font-bold text-ink-faint tabular-nums">#{rank}</div>
                     <Avatar url={p.user.avatarUrl} name={p.user.displayName} size="sm"/>
                     <div className="flex-1 min-w-0">
                       <div className="font-semibold text-sm truncate">
@@ -248,7 +238,13 @@ export default function CompetitionDetail() {
             <div className="grid grid-cols-3 gap-1.5">
               {c.meals.map((m: any) => (
                 <Link key={m.id} href={`/meal/${m.id}`} className="aspect-square bg-bg rounded-lg overflow-hidden">
-                  <img src={m.imageUrl} className="w-full h-full object-cover"/>
+                  {m.imageUrl ? (
+                    <img src={m.imageUrl} className="w-full h-full object-cover"/>
+                  ) : (
+                    <div className="w-full h-full bg-amber-light/50 grid place-items-center text-amber text-[10px] font-bold px-1 text-center">
+                      <span className="line-clamp-3">{m.mealName}</span>
+                    </div>
+                  )}
                 </Link>
               ))}
             </div>

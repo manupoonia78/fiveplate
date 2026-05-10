@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader2, Send, Heart, MessageCircle, Bookmark, Trophy, MapPin, Clock } from "lucide-react";
+import { Loader2, Lock, Send, Heart, MessageCircle, Bookmark, Trophy, MapPin, Clock, Users, Trash2, AlertTriangle } from "lucide-react";
 import { timeAgo } from "@/lib/utils";
 import { BackButton } from "@/components/BackButton";
 import { Avatar } from "@/components/Avatar";
@@ -14,20 +14,24 @@ const MEAL_TYPE_EMOJI: Record<string, string> = {
 
 export default function MealDetail() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const [data, setData] = useState<any>(null);
   const [text, setText] = useState("");
   const [posting, setPosting] = useState(false);
   const [liked, setLiked] = useState(false);
   const [saved, setSaved] = useState(false);
   const [likeCount, setLikeCount] = useState(0);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   async function load() {
     const r = await fetch(`/api/meals/${id}`);
     const d = await r.json();
     setData(d);
     if (d.meal) {
-      setLiked(false); // server doesn't tell us; user can re-tap
-      setSaved(false);
+      setLiked(!!d.meal.liked);
+      setSaved(!!d.meal.saved);
       setLikeCount(d.meal.likeCount);
     }
   }
@@ -59,21 +63,64 @@ export default function MealDetail() {
     if (!res.ok) setSaved(!next);
   }
 
+  async function handleDelete() {
+    setDeleting(true); setDeleteError(null);
+    try {
+      const res = await fetch(`/api/meals/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setDeleteError(d.error || "Failed to delete");
+        return;
+      }
+      router.push("/feed");
+      router.refresh();
+    } finally { setDeleting(false); }
+  }
+
   if (!data) return <div className="bg-white rounded-2xl border border-line p-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto"/></div>;
   if (data.error) return <div className="bg-white rounded-2xl border border-line p-8 text-center text-ink-muted">Not found.</div>;
 
   const m = data.meal;
+  // Macros are stored split per-eater in the DB. The post should show the
+  // FULL meal so the photo and the numbers agree; per-user intake still
+  // uses the split values from the DB row.
+  const eaters = (m.sharedWith?.length ?? 0) + 1;
+  const full = {
+    calories: Math.round((m.caloriesKcal ?? 0) * eaters),
+    protein: Math.round((m.proteinG ?? 0) * eaters),
+    carbs: Math.round((m.carbsG ?? 0) * eaters),
+    fat: Math.round((m.fatG ?? 0) * eaters),
+    serving: m.servingSizeG != null ? Math.round(m.servingSizeG * eaters) : null,
+    fiber:   m.fiberG     != null ? Math.round(m.fiberG     * eaters) : null,
+    sugar:   m.sugarG     != null ? Math.round(m.sugarG     * eaters) : null,
+    sodium:  m.sodiumMg   != null ? Math.round(m.sodiumMg   * eaters) : null,
+  };
   return (
     <div className="-mx-4 -mt-4">
       {/* Full-bleed hero image */}
       <div className="relative">
         <div className="aspect-[4/3] bg-bg overflow-hidden relative">
-          <img src={m.imageUrl} className="w-full h-full object-cover"/>
+          {m.imageUrl ? (
+            <img src={m.imageUrl} className="w-full h-full object-cover"/>
+          ) : (
+            <div className="w-full h-full bg-amber-light/40 grid place-items-center text-amber">
+              <div className="font-display text-2xl font-bold px-6 text-center">{m.mealName}</div>
+            </div>
+          )}
           <div className="absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-ink/40 to-transparent"/>
         </div>
         <div className="absolute top-3 left-3 z-10">
-          <BackButton fallback="/feed"/>
+          <BackButton fallback="/feed" variant="overlay"/>
         </div>
+        {m.isMine && (
+          <button
+            onClick={() => setConfirmDelete(true)}
+            aria-label="Delete meal"
+            className="absolute top-3 right-3 z-10 inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/90 text-terra shadow-soft backdrop-blur ring-1 ring-black/5 hover:bg-white active:scale-95 transition"
+          >
+            <Trash2 className="w-4 h-4"/>
+          </button>
+        )}
       </div>
 
       {/* Body */}
@@ -94,6 +141,26 @@ export default function MealDetail() {
           </div>
 
           <h1 className="font-display text-2xl font-bold leading-tight">{m.mealName}</h1>
+
+          {!m.isPublic && (
+            <div className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-forest bg-forest-light px-2 py-1 rounded-full">
+              <Lock className="w-3 h-3"/> Only you can see this meal
+            </div>
+          )}
+
+          {m.sharedWith?.length > 0 && (
+            <div className="mt-2 flex items-center gap-1.5 flex-wrap text-xs text-ink-muted">
+              <Users className="w-3.5 h-3.5 text-forest"/>
+              <span>Shared with</span>
+              {m.sharedWith.map((p: any, i: number) => (
+                <span key={p.id}>
+                  <Link href={`/u/${p.username}`} className="font-semibold text-ink hover:text-amber">@{p.username}</Link>
+                  {i < m.sharedWith.length - 1 && <span>,</span>}
+                </span>
+              ))}
+              <span className="text-ink-faint">· counts as 1/{m.sharedWith.length + 1} per person</span>
+            </div>
+          )}
 
           <div className="flex flex-wrap gap-1.5 mt-2">
             {m.cuisine && <span className="pill text-[10px]">{m.cuisine}</span>}
@@ -116,21 +183,21 @@ export default function MealDetail() {
 
         {/* Macro cards */}
         <div className="grid grid-cols-4 gap-2">
-          <MacroCard v={m.caloriesKcal} l="Calories" u="kcal" c="#BA7517" bg="bg-amber-light"/>
-          <MacroCard v={Math.round(m.proteinG)} l="Protein" u="g" c="#0F6E56" bg="bg-forest-light"/>
-          <MacroCard v={Math.round(m.carbsG)} l="Carbs" u="g" c="#BA7517" bg="bg-amber-light"/>
-          <MacroCard v={Math.round(m.fatG)} l="Fat" u="g" c="#993C1D" bg="bg-terra-light"/>
+          <MacroCard v={full.calories} l="Calories" u="kcal" c="#BA7517" bg="bg-amber-light"/>
+          <MacroCard v={full.protein}  l="Protein"  u="g"    c="#0F6E56" bg="bg-forest-light"/>
+          <MacroCard v={full.carbs}    l="Carbs"    u="g"    c="#BA7517" bg="bg-amber-light"/>
+          <MacroCard v={full.fat}      l="Fat"      u="g"    c="#993C1D" bg="bg-terra-light"/>
         </div>
 
         {/* Sub-stats */}
-        {(m.fiberG != null || m.sugarG != null || m.sodiumMg != null || m.servingSizeG != null) && (
+        {(full.fiber != null || full.sugar != null || full.sodium != null || full.serving != null) && (
           <div className="bg-white rounded-2xl border border-line shadow-soft p-4">
             <div className="text-[10px] text-ink-faint uppercase font-semibold tracking-wider mb-2">Nutrition details</div>
             <div className="grid grid-cols-2 gap-y-2 gap-x-4 text-sm">
-              {m.servingSizeG != null && <Row label="Serving" v={`${Math.round(m.servingSizeG)}g`}/>}
-              {m.fiberG != null && <Row label="Fiber" v={`${Math.round(m.fiberG)}g`}/>}
-              {m.sugarG != null && <Row label="Sugar" v={`${Math.round(m.sugarG)}g`}/>}
-              {m.sodiumMg != null && <Row label="Sodium" v={`${Math.round(m.sodiumMg)}mg`}/>}
+              {full.serving != null && <Row label="Serving" v={`${full.serving}g`}/>}
+              {full.fiber   != null && <Row label="Fiber"   v={`${full.fiber}g`}/>}
+              {full.sugar   != null && <Row label="Sugar"   v={`${full.sugar}g`}/>}
+              {full.sodium  != null && <Row label="Sodium"  v={`${full.sodium}mg`}/>}
             </div>
           </div>
         )}
@@ -207,6 +274,30 @@ export default function MealDetail() {
           </button>
         </div>
       </div>
+
+      {/* Delete confirmation */}
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-ink/40 backdrop-blur-sm p-6"
+          onClick={(e) => e.target === e.currentTarget && !deleting && setConfirmDelete(false)}>
+          <div className="bg-white rounded-2xl border border-line shadow-soft p-6 w-full max-w-sm">
+            <div className="w-12 h-12 rounded-2xl bg-terra-light text-terra grid place-items-center mb-3">
+              <AlertTriangle className="w-6 h-6"/>
+            </div>
+            <h3 className="font-display text-xl font-bold mb-1">Delete this meal?</h3>
+            <p className="text-sm text-ink-muted mb-4">
+              "<span className="text-ink font-semibold">{m.mealName}</span>" will be removed from your log along with its likes and comments. This can't be undone.
+              {m.sharedWith?.length > 0 && <> Your friends' shared copies stay on their profiles.</>}
+            </p>
+            {deleteError && <div className="text-sm text-terra bg-terra-light rounded-xl px-3 py-2 border border-terra/20 mb-3">{deleteError}</div>}
+            <div className="flex gap-2">
+              <button onClick={() => setConfirmDelete(false)} disabled={deleting} className="btn-ghost flex-1">Cancel</button>
+              <button onClick={handleDelete} disabled={deleting} className="btn-danger flex-1">
+                {deleting ? <><Loader2 className="w-4 h-4 animate-spin"/> Deleting…</> : "Delete"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

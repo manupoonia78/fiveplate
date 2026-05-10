@@ -1,5 +1,6 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import type { GoalSurvey, Baseline } from "@/lib/goals";
+import { withRetry } from "./retry";
 
 export type GoalNarrative = {
   summary: string;
@@ -62,10 +63,13 @@ ${survey.mealsPerDay ? `- Per-meal protein hint: ~${Math.round(baseline.protein 
       model: "gemini-2.5-flash",
       generationConfig: { responseMimeType: "application/json", temperature: 0.7 },
     });
-    const result = await model.generateContent([
-      { text: SYSTEM_PROMPT },
-      { text: userBlock },
-    ]);
+    const result = await withRetry(
+      () => model.generateContent([
+        { text: SYSTEM_PROMPT },
+        { text: userBlock },
+      ]),
+      { label: "goalNarrative" },
+    );
     const raw = result.response.text().trim();
     const cleaned = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```\s*$/, "");
     const parsed = JSON.parse(cleaned) as GoalNarrative;

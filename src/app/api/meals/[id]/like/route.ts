@@ -17,6 +17,10 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
     await prisma.$transaction([
       prisma.mealLike.delete({ where: { id: existing.id } }),
       prisma.mealLog.update({ where: { id: params.id }, data: { likeCount: { decrement: 1 } } }),
+      // Tidy up the matching notification so the bell doesn't show stale likes.
+      prisma.notification.deleteMany({
+        where: { type: "LIKE", actorId: user.id, mealId: params.id, recipientId: meal.userId },
+      }),
     ]);
     return NextResponse.json({ liked: false });
   }
@@ -25,5 +29,10 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
     prisma.mealLike.create({ data: { userId: user.id, mealId: params.id } }),
     prisma.mealLog.update({ where: { id: params.id }, data: { likeCount: { increment: 1 } } }),
   ]);
+  if (meal.userId !== user.id) {
+    await prisma.notification.create({
+      data: { type: "LIKE", recipientId: meal.userId, actorId: user.id, mealId: params.id },
+    });
+  }
   return NextResponse.json({ liked: true });
 }

@@ -14,6 +14,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
         include: { user: { select: { id: true, username: true, displayName: true, avatarUrl: true } } },
       },
       meals: {
+        where: { isPublic: true },
         orderBy: { createdAt: "desc" },
         take: 24,
         include: { user: { select: { username: true, displayName: true, avatarUrl: true } } },
