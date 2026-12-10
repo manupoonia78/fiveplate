@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 229 48" width="229" height="48" role="img" aria-label="iOS &amp; Android app">
+<defs>
+  <linearGradient id="fwt7pm" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34D399"/><stop offset="1" stop-color="#22D3EE"/></linearGradient>
+  <linearGradient id="swt7pm" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#fff" stop-opacity="0.22"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <clipPath id="cwt7pm"><rect x="1" y="1" width="227" height="46" rx="23"/></clipPath>
+</defs>
+<style>
+  @keyframes sh{0%,55%{transform:translateX(-80px)}100%{transform:translateX(269px)}}
+  @keyframes nudge{0%,70%,100%{transform:translateX(0)}85%{transform:translateX(3px)}}
+  .sh{animation:sh 3.6s ease-in-out infinite}.ic{animation:nudge 3.6s ease-in-out infinite}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<rect x="1" y="1" width="227" height="46" rx="23" fill="#0B1118" stroke="url(#fwt7pm)" stroke-width="2"/>
+<g clip-path="url(#cwt7pm)"><g class="sh"><rect x="0" y="0" width="60" height="48" fill="url(#swt7pm)" transform="skewX(-20)"/></g></g>
+<g transform="translate(22 14)"><g class="ic" fill="none" stroke="#34D399" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h8a1 1 0 011 1v14a1 1 0 01-1 1H6a1 1 0 01-1-1V3a1 1 0 011-1zM9 15h2"/></g></g>
+<text x="52" y="30.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Inter',Helvetica,Arial,sans-serif" font-size="16" font-weight="700" fill="#F0F6FC">iOS &amp; Android app</text>
+</svg>
