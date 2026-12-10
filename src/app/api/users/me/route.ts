@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { S3Client, DeleteObjectsCommand } from "@aws-sdk/client-s3";
 import { prisma } from "@/lib/prisma";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, destroySession } from "@/lib/auth";
 
 // Coerce a value to a number safely. Empty string / null / undefined become null.
 const NumOrNull = z.preprocess((v) => {
@@ -69,4 +70,72 @@ export async function PATCH(req: NextRequest) {
     },
   });
   return NextResponse.json({ user: updated });
+}
+
+// DELETE /api/users/me — Apple Review Guideline 5.1.1(v).
+// Hard-deletes the user; Prisma cascades remove meals, follows, notifications, etc.
+//
+// Session revocation: web cookies are cleared via destroySession(). Mobile
+// access/refresh tokens are signed JWTs; refresh ids live in Redis but are
+// not indexed by user, so we cannot enumerate them here. Once the user row
+// is gone, /auth/refresh and /auth/me both 401 because the uid no longer
+// resolves to a user — naturally invalidating outstanding tokens.
+export async function DELETE(_req: NextRequest) {
+  const me = await getCurrentUser();
+  if (!me) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+
+  // Collect R2 object keys to clean up best-effort *after* the DB delete.
+  const r2Keys: string[] = [];
+  const publicBase = (process.env.R2_PUBLIC_URL || "").replace(/\/+$/, "");
+  const extractKey = (url: string | null | undefined) => {
+    if (!url || !publicBase) return;
+    if (url.startsWith(publicBase + "/")) r2Keys.push(url.slice(publicBase.length + 1));
+  };
+  extractKey(me.avatarUrl);
+  try {
+    const meals = await prisma.mealLog.findMany({
+      where: { userId: me.id },
+      select: { imageUrl: true },
+    });
+    for (const m of meals) extractKey(m.imageUrl);
+  } catch { /* non-fatal */ }
+
+  try {
+    await prisma.user.delete({ where: { id: me.id } });
+  } catch (e: any) {
+    if (e?.code === "P2025") {
+      // Already gone — idempotent.
+      await destroySession();
+      return NextResponse.json({ ok: true });
+    }
+    throw e;
+  }
+
+  await destroySession();
+
+  // Best-effort R2 cleanup. Storage failure must not block deletion.
+  if (r2Keys.length && process.env.R2_ACCOUNT_ID && process.env.R2_BUCKET) {
+    try {
+      const s3 = new S3Client({
+        region: "auto",
+        endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+        credentials: {
+          accessKeyId: process.env.R2_ACCESS_KEY_ID!,
+          secretAccessKey: process.env.R2_SECRET_ACCESS_KEY!,
+        },
+      });
+      // DeleteObjects caps at 1000 keys per request.
+      for (let i = 0; i < r2Keys.length; i += 1000) {
+        const batch = r2Keys.slice(i, i + 1000);
+        await s3.send(new DeleteObjectsCommand({
+          Bucket: process.env.R2_BUCKET!,
+          Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true },
+        }));
+      }
+    } catch (err) {
+      console.warn("[users/me DELETE] R2 cleanup failed", err);
+    }
+  }
+
+  return NextResponse.json({ ok: true });
 }

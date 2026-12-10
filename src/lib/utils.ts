@@ -5,10 +5,6 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function formatNumber(n: number) {
-  return new Intl.NumberFormat("en-US").format(Math.round(n));
-}
-
 export function timeAgo(d: Date | string) {
   const date = typeof d === "string" ? new Date(d) : d;
   const s = Math.floor((Date.now() - date.getTime()) / 1000);

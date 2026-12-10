@@ -80,7 +80,7 @@ export function ShareOverlayModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-ink/80 backdrop-blur-sm flex flex-col">
+    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex flex-col">
       {/* Header */}
       <div className="flex items-center justify-between px-4 pt-[max(env(safe-area-inset-top),12px)] pb-3 text-white">
         <div>
@@ -131,7 +131,7 @@ export function ShareOverlayModal({
               onClick={() => setSelected(id)}
               className={cn(
                 "shrink-0 rounded-xl overflow-hidden border-2 transition",
-                selected === id ? "border-amber" : "border-white/15 hover:border-white/40"
+                selected === id ? "border-pulse" : "border-white/15 hover:border-white/40"
               )}
               aria-label={`Use ${TEMPLATE_LABEL[id]} template`}
             >
@@ -154,7 +154,7 @@ export function ShareOverlayModal({
               </div>
               <div className={cn(
                 "text-[10px] font-semibold uppercase tracking-wider py-1 text-center",
-                selected === id ? "bg-amber text-ink" : "bg-white/10 text-white/80"
+                selected === id ? "bg-pulse text-white" : "bg-white/10 text-white/80"
               )}>
                 {TEMPLATE_LABEL[id]}
               </div>
@@ -168,7 +168,7 @@ export function ShareOverlayModal({
         <button
           onClick={handleDownload}
           disabled={downloading}
-          className="w-full h-12 rounded-full bg-amber text-ink font-bold flex items-center justify-center gap-2 disabled:opacity-60"
+          className="w-full h-12 rounded-full bg-pulse text-white font-bold flex items-center justify-center gap-2 disabled:opacity-60"
         >
           {downloading ? <Loader2 className="w-5 h-5 animate-spin"/> : <Download className="w-5 h-5"/>}
           {downloading ? "Saving…" : "Download PNG"}

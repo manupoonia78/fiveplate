@@ -25,7 +25,7 @@ export function BackButton({ fallback = "/feed", variant = "inline" }: Props) {
         type="button"
         onClick={go}
         aria-label="Go back"
-        className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/90 text-ink shadow-soft backdrop-blur ring-1 ring-black/5 hover:bg-white active:scale-95 transition"
+        className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/90 text-ink shadow-soft backdrop-blur ring-1 ring-black/5 hover:bg-surface active:scale-95 transition"
       >
         <ChevronLeft className="w-5 h-5"/>
       </button>

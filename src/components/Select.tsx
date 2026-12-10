@@ -137,7 +137,7 @@ export function Select({
           maxHeight: coords.maxHeight,
           zIndex: 9999,
         }}
-        className="overflow-auto bg-white rounded-xl border border-line shadow-lg p-1"
+        className="overflow-auto bg-surface rounded-xl border border-line shadow-lg p-1"
       >
         {options.map((opt, i) => {
           const isSelected = opt.value === value;
@@ -153,7 +153,7 @@ export function Select({
               className={cn(
                 "w-full flex items-center justify-between gap-3 text-left px-3 py-2.5 rounded-lg text-sm",
                 isActive && "bg-amber-light",
-                isSelected ? "text-amber font-semibold" : "text-ink"
+                isSelected ? "text-pulse font-semibold" : "text-ink"
               )}
             >
               <div className="min-w-0">
@@ -180,10 +180,10 @@ export function Select({
         aria-expanded={open}
         className={cn(
           "w-full flex items-center justify-between gap-2 px-3.5 py-2.5",
-          "rounded-xl border border-line bg-white text-sm",
-          "outline-none transition focus:border-ink/30 focus:ring-2 focus:ring-amber/20",
+          "rounded-xl border border-line bg-surface text-sm",
+          "outline-none transition focus:border-ink/30 focus:ring-2 focus:ring-pulse/20",
           "disabled:opacity-50 disabled:cursor-not-allowed",
-          open && "border-ink/30 ring-2 ring-amber/20"
+          open && "border-ink/30 ring-2 ring-pulse/20"
         )}
       >
         <span className={cn("truncate text-left", !selected && "text-ink-faint")}>

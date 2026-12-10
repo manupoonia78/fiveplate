@@ -1,4 +1,5 @@
-import { GoogleGenerativeAI, SchemaType } from "@google/generative-ai";
+import { SchemaType } from "@google/generative-ai";
+import { getGenerativeModel, hasGenAICredentials } from "./genaiClient";
 import { withRetry } from "./retry";
 
 // Portion-only Gemini call. Used when the dish name is already resolved
@@ -15,13 +16,11 @@ export async function identifyPortion(
   dishName: string,
   defaultServingG?: number | null,
 ): Promise<PortionEstimate> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) {
+  if (!hasGenAICredentials()) {
     return { quantity_g: defaultServingG ?? 200, quantity_description: "1 serving", confidence: 0.5 };
   }
-  const genai = new GoogleGenerativeAI(key);
-  const model = genai.getGenerativeModel({
-    model: "gemini-2.5-flash",
+  const model = getGenerativeModel({
+    model: "gemini-3.5-flash",
     generationConfig: {
       responseMimeType: "application/json",
       temperature: 0,

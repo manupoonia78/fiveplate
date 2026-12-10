@@ -26,17 +26,17 @@ type GoalMeta = {
 };
 
 const MACROS: { key: keyof Goals; label: string; unit: string; color: string; bg: string }[] = [
-  { key: "calories", label: "Calories", unit: "kcal", color: "#BA7517", bg: "bg-amber-light" },
-  { key: "protein",  label: "Protein",  unit: "g",    color: "#0F6E56", bg: "bg-forest-light" },
-  { key: "carbs",    label: "Carbs",    unit: "g",    color: "#BA7517", bg: "bg-amber-light" },
-  { key: "fat",      label: "Fat",      unit: "g",    color: "#993C1D", bg: "bg-terra-light" },
+  { key: "calories", label: "Calories", unit: "kcal", color: "rgb(var(--amber))", bg: "bg-amber-light" },
+  { key: "protein",  label: "Protein",  unit: "g",    color: "rgb(var(--forest))", bg: "bg-forest-light" },
+  { key: "carbs",    label: "Carbs",    unit: "g",    color: "rgb(var(--terra))", bg: "bg-terra-light" },
+  { key: "fat",      label: "Fat",      unit: "g",    color: "rgb(var(--plum))", bg: "bg-plum-light" },
 ];
 
 const GOAL_META: Record<string, { label: string; icon: any; color: string; bg: string }> = {
-  lose:     { label: "Losing weight",  icon: TrendingDown, color: "#993C1D", bg: "bg-terra-light" },
-  gain:     { label: "Gaining weight", icon: TrendingUp,   color: "#0F6E56", bg: "bg-forest-light" },
-  maintain: { label: "Maintaining",    icon: Minus,        color: "#1C1C1A", bg: "bg-bg" },
-  recomp:   { label: "Recomp",         icon: Target,       color: "#BA7517", bg: "bg-amber-light" },
+  lose:     { label: "Losing weight",  icon: TrendingDown, color: "rgb(var(--terra))", bg: "bg-terra-light" },
+  gain:     { label: "Gaining weight", icon: TrendingUp,   color: "rgb(var(--forest))", bg: "bg-forest-light" },
+  maintain: { label: "Maintaining",    icon: Minus,        color: "rgb(var(--ink))", bg: "bg-bg" },
+  recomp:   { label: "Recomp",         icon: Target,       color: "rgb(var(--amber))", bg: "bg-amber-light" },
 };
 
 export function GoalsPanel({
@@ -61,8 +61,8 @@ export function GoalsPanel({
 
   if (!hasAnyGoal) {
     return (
-      <div className="bg-gradient-to-br from-amber-light via-bg to-forest-light rounded-2xl border border-line shadow-soft p-6 mb-4 text-center">
-        <div className="w-12 h-12 mx-auto rounded-2xl bg-white text-amber grid place-items-center mb-3 shadow-soft">
+      <div className="bg-gradient-to-br from-pulse-light via-bg to-plum-light rounded-2xl border border-line shadow-soft p-6 mb-4 text-center">
+        <div className="w-12 h-12 mx-auto rounded-2xl bg-surface text-pulse grid place-items-center mb-3 shadow-soft">
           <Target className="w-6 h-6"/>
         </div>
         <div className="font-display text-lg font-bold">
@@ -83,11 +83,11 @@ export function GoalsPanel({
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-line shadow-soft mb-4 overflow-hidden">
+    <div className="bg-surface rounded-2xl border border-line shadow-soft mb-4 overflow-hidden">
       {/* Plan header strip — only when a goal type is known */}
       {goalKind && meta && (
         <div className={`${goalKind.bg} px-4 py-3 flex items-center gap-3`}>
-          <div className="w-9 h-9 rounded-xl bg-white grid place-items-center shadow-soft" style={{ color: goalKind.color }}>
+          <div className="w-9 h-9 rounded-xl bg-surface grid place-items-center shadow-soft" style={{ color: goalKind.color }}>
             <goalKind.icon className="w-4 h-4"/>
           </div>
           <div className="flex-1 min-w-0">
@@ -116,7 +116,7 @@ export function GoalsPanel({
         {/* Period toggle */}
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
-            <Target className="w-4 h-4 text-amber"/>
+            <Target className="w-4 h-4 text-pulse"/>
             <div className="font-semibold text-sm">Progress</div>
           </div>
           <div className="flex items-center gap-2">
@@ -125,7 +125,7 @@ export function GoalsPanel({
                 <button key={p} onClick={() => setPeriod(p)}
                   className={cn(
                     "px-2.5 py-1 rounded-full text-[11px] font-semibold transition",
-                    period === p ? "bg-white shadow-soft text-ink" : "text-ink-muted hover:text-ink"
+                    period === p ? "bg-surface shadow-soft text-ink" : "text-ink-muted hover:text-ink"
                   )}>
                   {p === "day" ? "Today" : "Week"}
                 </button>
@@ -157,12 +157,12 @@ export function GoalsPanel({
         {meta?.planSummary && (
           <div className="mt-4 pt-4 border-t border-line">
             <div className="flex items-start gap-2">
-              <Sparkles className="w-3.5 h-3.5 text-amber mt-0.5 shrink-0"/>
+              <Sparkles className="w-3.5 h-3.5 text-pulse mt-0.5 shrink-0"/>
               <p className="text-xs text-ink-muted leading-relaxed">{meta.planSummary}</p>
             </div>
             {(meta.planTips?.length ?? 0) > 0 && (
               <button onClick={() => setShowTips(!showTips)}
-                className="text-[11px] font-semibold text-amber mt-2 flex items-center gap-0.5 hover:underline">
+                className="text-[11px] font-semibold text-pulse mt-2 flex items-center gap-0.5 hover:underline">
                 {showTips ? "Hide tips" : `${meta.planTips.length} tips`} <ChevronRight className={cn("w-3 h-3 transition", showTips && "rotate-90")}/>
               </button>
             )}
@@ -170,7 +170,7 @@ export function GoalsPanel({
               <ul className="mt-2 space-y-1.5">
                 {meta.planTips.map((t, i) => (
                   <li key={i} className="flex gap-2 text-xs text-ink-muted">
-                    <span className="text-amber font-bold">·</span>
+                    <span className="text-pulse font-bold">·</span>
                     <span>{t}</span>
                   </li>
                 ))}
@@ -212,7 +212,7 @@ function GoalBar({
       <div className="relative h-2.5 rounded-full overflow-hidden bg-bg">
         <div
           className="absolute top-0 left-0 h-full rounded-full transition-[width]"
-          style={{ width: `${barPct}%`, background: over ? "#993C1D" : color }}
+          style={{ width: `${barPct}%`, background: over ? "rgb(var(--terra))" : color }}
         />
         {over && <div className="absolute top-0 right-0 h-full w-[2px] bg-terra"/>}
       </div>

@@ -25,7 +25,9 @@ const TABS: { id: Period; label: string }[] = [
   { id: "month", label: "This month" },
 ];
 
-export function NutritionPanel({ username }: { username: string }) {
+// `isMe` gates the share flow — sharing someone else's nutrition data from
+// their profile is not a thing; only the owner can export their own stats.
+export function NutritionPanel({ username, isMe = false }: { username: string; isMe?: boolean }) {
   const [period, setPeriod] = useState<Period>("week");
   const [data, setData] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -40,7 +42,7 @@ export function NutritionPanel({ username }: { username: string }) {
   }, [period, username]);
 
   return (
-    <div className="bg-white rounded-2xl border border-line shadow-soft p-4 mb-4">
+    <div className="bg-surface rounded-2xl border border-line shadow-soft p-4 mb-4">
       <div className="flex items-center justify-between mb-3 gap-2">
         <div className="font-semibold text-sm">Nutrition</div>
         <div className="flex items-center gap-1.5">
@@ -49,29 +51,33 @@ export function NutritionPanel({ username }: { username: string }) {
               <button key={t.id} onClick={() => setPeriod(t.id)}
                 className={cn(
                   "px-2.5 py-1 rounded-full text-[11px] font-semibold transition",
-                  period === t.id ? "bg-white shadow-soft text-ink" : "text-ink-muted hover:text-ink"
+                  period === t.id ? "bg-surface shadow-soft text-ink" : "text-ink-muted hover:text-ink"
                 )}>
                 {t.label}
               </button>
             ))}
           </div>
-          <button
-            onClick={() => setShareOpen(true)}
-            disabled={!data || data.mealCount === 0}
-            aria-label="Share to Instagram"
-            className="w-7 h-7 grid place-items-center rounded-full bg-bg text-ink-muted hover:text-ink hover:bg-line disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <Share2 className="w-3.5 h-3.5"/>
-          </button>
+          {isMe && (
+            <button
+              onClick={() => setShareOpen(true)}
+              disabled={!data || data.mealCount === 0}
+              aria-label="Share to Instagram"
+              className="w-7 h-7 grid place-items-center rounded-full bg-bg text-ink-muted hover:text-ink hover:bg-line disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <Share2 className="w-3.5 h-3.5"/>
+            </button>
+          )}
         </div>
       </div>
 
-      <ShareOverlayModal
-        open={shareOpen}
-        onClose={() => setShareOpen(false)}
-        stats={data}
-        username={username}
-      />
+      {isMe && (
+        <ShareOverlayModal
+          open={shareOpen}
+          onClose={() => setShareOpen(false)}
+          stats={data}
+          username={username}
+        />
+      )}
 
       {loading && (
         <div className="py-8 text-center"><Loader2 className="w-5 h-5 animate-spin mx-auto text-ink-faint"/></div>
@@ -104,9 +110,9 @@ export function NutritionPanel({ username }: { username: string }) {
             />
 
             <div className="grid grid-cols-3 gap-2 mt-3">
-              <MacroStat v={data.totals.protein} label="protein" c="#0F6E56" bg="bg-forest-light"/>
-              <MacroStat v={data.totals.carbs}   label="carbs"   c="#BA7517" bg="bg-amber-light"/>
-              <MacroStat v={data.totals.fat}     label="fat"     c="#993C1D" bg="bg-terra-light"/>
+              <MacroStat v={data.totals.protein} label="protein" c="rgb(var(--forest))" bg="bg-forest-light"/>
+              <MacroStat v={data.totals.carbs}   label="carbs"   c="rgb(var(--terra))"  bg="bg-terra-light"/>
+              <MacroStat v={data.totals.fat}     label="fat"     c="rgb(var(--plum))"   bg="bg-plum-light"/>
             </div>
 
             {/* Sub stats */}
@@ -121,7 +127,7 @@ export function NutritionPanel({ username }: { username: string }) {
             {/* Daily chart for week/month */}
             {period !== "day" && data.days.length > 1 && (
               <div className="mt-4">
-                <div className="text-[10px] text-ink-faint uppercase font-semibold tracking-wider mb-2">Daily calories</div>
+                <div className="readout-label mb-2">Daily calories</div>
                 <DailyChart days={data.days}/>
               </div>
             )}
@@ -140,15 +146,15 @@ function MacroBar({ protein, carbs, fat }: { protein: number; carbs: number; fat
   const fPct = (fCal / total) * 100;
   return (
     <div>
-      <div className="flex h-2 rounded-full overflow-hidden bg-bg">
-        <div style={{ width: `${pPct}%`, background: "#0F6E56" }}/>
-        <div style={{ width: `${cPct}%`, background: "#BA7517" }}/>
-        <div style={{ width: `${fPct}%`, background: "#993C1D" }}/>
+      <div className="flex h-2 rounded-full overflow-hidden bg-elevated">
+        <div className="bg-forest" style={{ width: `${pPct}%` }}/>
+        <div className="bg-terra" style={{ width: `${cPct}%` }}/>
+        <div className="bg-plum" style={{ width: `${fPct}%` }}/>
       </div>
-      <div className="flex justify-between text-[10px] text-ink-faint uppercase font-semibold tracking-wider mt-1.5">
-        <span style={{ color: "#0F6E56" }}>{Math.round(pPct)}% P</span>
-        <span style={{ color: "#BA7517" }}>{Math.round(cPct)}% C</span>
-        <span style={{ color: "#993C1D" }}>{Math.round(fPct)}% F</span>
+      <div className="flex justify-between text-[10px] uppercase font-semibold tracking-wider mt-1.5">
+        <span className="text-forest">{Math.round(pPct)}% P</span>
+        <span className="text-terra">{Math.round(cPct)}% C</span>
+        <span className="text-plum">{Math.round(fPct)}% F</span>
       </div>
     </div>
   );
@@ -220,27 +226,30 @@ function DailyChart({ days }: { days: Day[] }) {
         onPointerMove={onMove}
         onPointerLeave={() => setHoverIdx(null)}
       >
+        {/* Theme colours come through Tailwind fill-/stroke- utilities, which
+            compile to real CSS rules — var() inside SVG presentation
+            attributes is far less reliable across browsers. */}
         <defs>
           <linearGradient id="np-area" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#BA7517" stopOpacity="0.25"/>
-            <stop offset="100%" stopColor="#BA7517" stopOpacity="0"/>
+            <stop offset="0%" style={{ stopColor: "rgb(var(--amber))" }} stopOpacity="0.25"/>
+            <stop offset="100%" style={{ stopColor: "rgb(var(--amber))" }} stopOpacity="0"/>
           </linearGradient>
         </defs>
 
         {[0.25, 0.5, 0.75].map((p) => (
           <line key={p} x1={PAD_X} x2={W - PAD_X}
             y1={PAD_Y + p * (H - PAD_Y * 2)} y2={PAD_Y + p * (H - PAD_Y * 2)}
-            stroke="rgba(28,28,26,0.05)" strokeDasharray="2 4"/>
+            className="stroke-ink/10" strokeDasharray="2 4"/>
         ))}
 
         {/* Hover guide line */}
         {hovered && (
           <line x1={hovered.x} x2={hovered.x} y1={PAD_Y} y2={H - PAD_Y}
-            stroke="#BA7517" strokeOpacity="0.35" strokeDasharray="3 3"/>
+            className="stroke-amber" strokeOpacity="0.35" strokeDasharray="3 3"/>
         )}
 
         <path d={areaPath} fill="url(#np-area)"/>
-        <path d={linePath} fill="none" stroke="#BA7517" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"/>
+        <path d={linePath} fill="none" className="stroke-amber" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round"/>
 
         {/* Points */}
         {points.map((p, i) => {
@@ -249,13 +258,13 @@ function DailyChart({ days }: { days: Day[] }) {
           const isHover = i === hoverIdx;
           return (
             <g key={days[i].date}>
-              {(isToday && !isHover) && <circle cx={p.x} cy={p.y} r={6} fill="#BA7517" opacity="0.18"/>}
-              {isHover && <circle cx={p.x} cy={p.y} r={7} fill="#BA7517" opacity="0.25"/>}
+              {(isToday && !isHover) && <circle cx={p.x} cy={p.y} r={6} className="fill-amber" opacity="0.18"/>}
+              {isHover && <circle cx={p.x} cy={p.y} r={7} className="fill-amber" opacity="0.25"/>}
               <circle
                 cx={p.x} cy={p.y}
                 r={isHover ? 4 : isToday ? 3.5 : hadMeal ? 2.5 : 1.5}
-                fill={hadMeal ? "#BA7517" : "#9B9991"}
-                stroke="white" strokeWidth={isHover ? 2 : 1}
+                className={`${hadMeal ? "fill-amber" : "fill-ink-faint"} stroke-surface`}
+                strokeWidth={isHover ? 2 : 1}
               />
             </g>
           );
@@ -284,7 +293,7 @@ function DailyChart({ days }: { days: Day[] }) {
       {/* Hover tooltip */}
       {hovered && hoveredDay && (
         <div
-          className="pointer-events-none absolute -top-3 z-10 px-2.5 py-1.5 rounded-lg bg-ink text-white shadow-lg whitespace-nowrap"
+          className="pointer-events-none absolute -top-3 z-10 px-2.5 py-1.5 rounded-lg bg-ink text-bg shadow-lg whitespace-nowrap"
           style={{
             left: `${tooltipLeftPct}%`,
             transform: tooltipFlip ? "translate(-100%, -100%)" : "translate(0%, -100%)",

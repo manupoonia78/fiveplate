@@ -4,7 +4,7 @@ export function GoogleButton({ label = "Continue with Google" }: { label?: strin
   return (
     <a
       href="/api/auth/google"
-      className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-full bg-white border border-line text-sm font-semibold text-ink hover:bg-bg active:scale-[.98] transition"
+      className="w-full inline-flex items-center justify-center gap-2.5 px-4 py-2.5 rounded-full bg-surface border border-line text-sm font-semibold text-ink hover:bg-bg active:scale-[.98] transition"
     >
       <GoogleIcon />
       {label}

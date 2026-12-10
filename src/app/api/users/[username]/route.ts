@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import { hasBlocked, isBlockedBetween } from "@/lib/moderation";
 
 export async function GET(_req: NextRequest, { params }: { params: { username: string } }) {
   const username = params.username.toLowerCase();
@@ -21,14 +22,72 @@ export async function GET(_req: NextRequest, { params }: { params: { username: s
 
   const isMe = me?.id === user.id;
 
-  const [meals, followerCount, followingCount, isFollowing, mealsByDay, savedRows] = await Promise.all([
+  // Guideline 1.2 — a blocked relationship hides the profile's content in
+  // both directions. We still return the shell (username, avatar) so the
+  // blocker can find the account again and unblock it, but no plates, no
+  // counts, no activity.
+  if (me && !isMe && (await isBlockedBetween(me.id, user.id))) {
+    return NextResponse.json({
+      user: {
+        id: user.id,
+        username: user.username,
+        displayName: user.displayName,
+        avatarUrl: user.avatarUrl,
+        bio: null,
+        city: null,
+        country: user.country,
+        isVeg: false,
+        dietaryTags: [],
+        currentStreak: 0,
+        longestStreak: 0,
+        totalMeals: 0,
+        createdAt: user.createdAt,
+      },
+      meals: [],
+      coffees: [],
+      saved: [],
+      followerCount: 0,
+      followingCount: 0,
+      isFollowing: false,
+      streakCounts: {},
+      isMe: false,
+      isBlocked: await hasBlocked(me.id, user.id),
+      blockedRelationship: true,
+    });
+  }
+
+  const [meals, coffees, followerCount, followingCount, isFollowing, mealsByDay, savedRows] = await Promise.all([
+    // Plates grid — kind=MEAL only. The Brews section consumes the
+    // `coffees` array below.
     prisma.mealLog.findMany({
-      where: isMe ? { userId: user.id } : { userId: user.id, isPublic: true },
+      where: {
+        userId: user.id,
+        kind: "MEAL",
+        ...(isMe ? {} : { isPublic: true }),
+      },
       orderBy: { createdAt: "desc" },
       take: 24,
       select: {
         id: true, imageUrl: true, mealName: true, mealType: true, cuisine: true,
         caloriesKcal: true, proteinG: true, carbsG: true, fatG: true,
+        likeCount: true, commentCount: true, createdAt: true, isPublic: true,
+      },
+    }),
+    // Brews section — kind=COFFEE only. We over-fetch (48) because the
+    // sticker collage on the profile feels good with more cups in the pile.
+    prisma.mealLog.findMany({
+      where: {
+        userId: user.id,
+        kind: "COFFEE",
+        ...(isMe ? {} : { isPublic: true }),
+      },
+      orderBy: { createdAt: "desc" },
+      take: 48,
+      select: {
+        id: true, imageUrl: true, stickerUrl: true, mealName: true,
+        caffeineMg: true, servingMl: true, sizeLabel: true,
+        brewMethod: true, milkType: true,
+        caloriesKcal: true, sugarG: true,
         likeCount: true, commentCount: true, createdAt: true, isPublic: true,
       },
     }),
@@ -93,11 +152,14 @@ export async function GET(_req: NextRequest, { params }: { params: { username: s
   return NextResponse.json({
     user: safeUser,
     meals,
+    coffees,
     saved,
     followerCount,
     followingCount,
     isFollowing: !!isFollowing,
     streakCounts,
     isMe,
+    isBlocked: false,
+    blockedRelationship: false,
   });
 }

@@ -16,8 +16,8 @@ const TYPE_LABEL: Record<string, string> = {
   FAT: "Most fat", MEAL_COUNT: "Most meals", CUSTOM_METRIC: "Custom",
 };
 const TYPE_COLOR: Record<string, string> = {
-  CALORIES: "#BA7517", PROTEIN: "#0F6E56", CARBS: "#BA7517",
-  FAT: "#993C1D", MEAL_COUNT: "#1C1C1A", CUSTOM_METRIC: "#6B6A65",
+  CALORIES: "rgb(var(--amber))", PROTEIN: "rgb(var(--forest))", CARBS: "rgb(var(--terra))",
+  FAT: "rgb(var(--plum))", MEAL_COUNT: "rgb(var(--ink))", CUSTOM_METRIC: "rgb(var(--ink-muted))",
 };
 const TYPE_UNIT: Record<string, string> = {
   CALORIES: "kcal", PROTEIN: "g", CARBS: "g", FAT: "g", MEAL_COUNT: "meals", CUSTOM_METRIC: "score",
@@ -64,8 +64,8 @@ export default function CompetitionDetail() {
     } finally { setDeleting(false); }
   }
 
-  if (!data) return <div className="bg-white rounded-2xl border border-line p-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto"/></div>;
-  if (data.error) return <div className="bg-white rounded-2xl border border-line p-8 text-center text-ink-muted">Not found.</div>;
+  if (!data) return <div className="bg-surface rounded-2xl border border-line p-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto"/></div>;
+  if (data.error) return <div className="bg-surface rounded-2xl border border-line p-8 text-center text-ink-muted">Not found.</div>;
 
   const c = data.competition;
   const now = Date.now();
@@ -77,7 +77,7 @@ export default function CompetitionDetail() {
   const elapsed = Math.max(0, Math.min(total, now - start));
   const progress = total > 0 ? Math.round((elapsed / total) * 100) : 0;
 
-  const accent = TYPE_COLOR[c.type] ?? "#BA7517";
+  const accent = TYPE_COLOR[c.type] ?? "rgb(var(--amber))";
   const myRow = me ? c.participants.find((p: any) => p.user.id === me.id) : null;
   const myRank = myRow?.rank ?? null;
   const myScore = myRow?.score ?? 0;
@@ -92,7 +92,7 @@ export default function CompetitionDetail() {
             <img src={c.imageUrl} className="w-full h-full object-cover"/>
           ) : (
             <div className="w-full h-full"
-              style={{ background: `linear-gradient(135deg, ${accent} 0%, #993C1D 100%)` }}/>
+              style={{ background: `linear-gradient(135deg, ${accent} 0%, rgb(var(--terra)) 100%)` }}/>
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-ink/85 via-ink/30 to-transparent"/>
         </div>
@@ -120,7 +120,7 @@ export default function CompetitionDetail() {
       {/* Body */}
       <div className="px-4 pt-4 pb-32">
         {/* Status bar with progress */}
-        <div className="bg-white rounded-2xl border border-line shadow-soft p-4 mb-3 -mt-6 relative">
+        <div className="bg-surface rounded-2xl border border-line shadow-soft p-4 mb-3 -mt-6 relative">
           <div className="grid grid-cols-3 gap-3 mb-3">
             <Stat label="Joined" value={c.participantCount} icon={<Users className="w-3.5 h-3.5"/>}/>
             <Stat label={ended ? "Ended" : notStarted ? "Starts in" : "Time left"}
@@ -131,7 +131,7 @@ export default function CompetitionDetail() {
           {/* Timeline progress */}
           <div className="h-1.5 rounded-full bg-bg overflow-hidden">
             <div className="h-full transition-[width]"
-              style={{ width: `${progress}%`, background: ended ? "#9B9991" : accent }}/>
+              style={{ width: `${progress}%`, background: ended ? "rgb(var(--ink-faint))" : accent }}/>
           </div>
           <div className="flex justify-between text-[10px] text-ink-faint mt-1.5 font-semibold">
             <span>{new Date(c.startDate).toLocaleDateString("en", { month: "short", day: "numeric" })}</span>
@@ -142,7 +142,7 @@ export default function CompetitionDetail() {
         {/* Your standing */}
         {data.joined && me && (
           <div className="rounded-2xl p-4 mb-3 text-white relative overflow-hidden"
-            style={{ background: `linear-gradient(135deg, ${accent}, #1C1C1A)` }}>
+            style={{ background: `linear-gradient(135deg, ${accent}, #0B0F12)` }}>
             <div className="flex items-center justify-between gap-2">
               <div className="text-[10px] uppercase tracking-wider font-bold opacity-80">Your standing</div>
               {target && (
@@ -161,7 +161,7 @@ export default function CompetitionDetail() {
             {target && (
               <div className="mt-3">
                 <div className="h-1.5 bg-white/20 rounded-full overflow-hidden">
-                  <div className="h-full bg-white rounded-full transition-[width]"
+                  <div className="h-full bg-surface rounded-full transition-[width]"
                     style={{ width: `${Math.min(100, (myScore / target) * 100)}%` }}/>
                 </div>
                 <div className="flex justify-between text-[10px] mt-1 opacity-80 font-semibold">
@@ -174,9 +174,9 @@ export default function CompetitionDetail() {
         )}
 
         {c.rules && (
-          <details className="bg-white rounded-2xl border border-line shadow-soft p-4 mb-3 text-sm">
+          <details className="bg-surface rounded-2xl border border-line shadow-soft p-4 mb-3 text-sm">
             <summary className="cursor-pointer font-semibold flex items-center gap-2">
-              <Target className="w-4 h-4 text-amber"/> Rules
+              <Target className="w-4 h-4 text-pulse"/> Rules
             </summary>
             <p className="mt-2 whitespace-pre-wrap text-ink-muted">{c.rules}</p>
           </details>
@@ -186,7 +186,7 @@ export default function CompetitionDetail() {
         {c.participants.length > 0 && (
           <>
             <div className="flex items-center gap-2 mt-4 mb-3 px-1">
-              <Trophy className="w-4 h-4 text-amber"/>
+              <Trophy className="w-4 h-4 text-pulse"/>
               <h2 className="font-display text-lg font-bold">Leaderboard</h2>
               <span className="ml-auto text-[10px] uppercase tracking-wider text-ink-faint font-semibold">
                 by {TYPE_UNIT[c.type]}
@@ -195,7 +195,7 @@ export default function CompetitionDetail() {
 
             {c.participants.length >= 3 && <Podium top={c.participants.slice(0, 3)} unit={TYPE_UNIT[c.type]} accent={accent}/>}
 
-            <div className="bg-white rounded-2xl border border-line shadow-soft overflow-hidden">
+            <div className="bg-surface rounded-2xl border border-line shadow-soft overflow-hidden">
               {c.participants.slice(c.participants.length >= 3 ? 3 : 0).map((p: any, i: number) => {
                 const rank = i + (c.participants.length >= 3 ? 4 : 1);
                 const isMe = me && p.user.id === me.id;
@@ -210,7 +210,7 @@ export default function CompetitionDetail() {
                     <div className="flex-1 min-w-0">
                       <div className="font-semibold text-sm truncate">
                         {p.user.displayName}
-                        {isMe && <span className="ml-1.5 text-amber text-[11px]">(you)</span>}
+                        {isMe && <span className="ml-1.5 text-pulse text-[11px]">(you)</span>}
                       </div>
                       <div className="text-xs text-ink-muted">@{p.user.username}</div>
                     </div>
@@ -226,7 +226,7 @@ export default function CompetitionDetail() {
         )}
 
         {c.participants.length === 0 && (
-          <div className="bg-white rounded-2xl border border-line p-6 text-center text-sm text-ink-muted">
+          <div className="bg-surface rounded-2xl border border-line p-6 text-center text-sm text-ink-muted">
             No one has scored yet. Be the first.
           </div>
         )}
@@ -253,7 +253,7 @@ export default function CompetitionDetail() {
       </div>
 
       {/* Sticky bottom action bar */}
-      <div className="fixed bottom-16 inset-x-0 z-20 bg-white border-t border-line">
+      <div className="fixed bottom-16 inset-x-0 z-20 bg-surface border-t border-line">
         <div className="max-w-lg mx-auto px-4 py-2.5 flex gap-2">
           <button onClick={toggleJoin} disabled={busy || ended || notStarted}
             className={cn(
@@ -277,9 +277,9 @@ export default function CompetitionDetail() {
 
       {/* Delete modal */}
       {confirmDelete && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-ink/40 backdrop-blur-sm p-6"
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 backdrop-blur-sm p-6"
           onClick={(e) => e.target === e.currentTarget && !deleting && setConfirmDelete(false)}>
-          <div className="bg-white rounded-2xl border border-line shadow-soft p-6 w-full max-w-sm">
+          <div className="bg-surface rounded-2xl border border-line shadow-soft p-6 w-full max-w-sm">
             <div className="w-12 h-12 rounded-2xl bg-terra-light text-terra grid place-items-center mb-3">
               <AlertTriangle className="w-6 h-6"/>
             </div>
@@ -338,7 +338,7 @@ function Podium({ top, unit, accent }: { top: any[]; unit: string; accent: strin
             <div className={cn(
               "w-full mt-2 rounded-t-xl flex flex-col items-center justify-end pb-1.5 pt-2 px-1 text-white",
               heights[displayPos]
-            )} style={{ background: isWinner ? accent : "#1C1C1A" }}>
+            )} style={{ background: isWinner ? accent : "#3A342C" }}>
               <div className="text-base">{medal}</div>
               <div className="font-bold text-xs tabular-nums">{Math.round(p.score).toLocaleString()}</div>
               <div className="text-[8px] uppercase opacity-70 font-semibold">{unit}</div>

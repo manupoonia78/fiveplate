@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import { pushLike } from "@/lib/push/social";
+import { isBlockedBetween } from "@/lib/moderation";
+
+export const runtime = "nodejs";
 
 export async function POST(_req: NextRequest, { params }: { params: { id: string } }) {
   const user = await getCurrentUser();
@@ -8,6 +12,11 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
 
   const meal = await prisma.mealLog.findUnique({ where: { id: params.id } });
   if (!meal) return NextResponse.json({ error: "not_found" }, { status: 404 });
+
+  // A like generates a notification, so a block has to stop it here too.
+  if (meal.userId !== user.id && (await isBlockedBetween(user.id, meal.userId))) {
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
 
   const existing = await prisma.mealLike.findUnique({
     where: { userId_mealId: { userId: user.id, mealId: params.id } },
@@ -33,6 +42,10 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
     await prisma.notification.create({
       data: { type: "LIKE", recipientId: meal.userId, actorId: user.id, mealId: params.id },
     });
+    // Delivery must never fail the like — the in-app notification above is the
+    // source of truth, push is the courtesy on top.
+    await pushLike({ recipientId: meal.userId, actorId: user.id, mealId: params.id })
+      .catch((e) => console.error("[push] like", e));
   }
   return NextResponse.json({ liked: true });
 }

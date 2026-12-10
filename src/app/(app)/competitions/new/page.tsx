@@ -45,7 +45,7 @@ export default function NewCompetitionPage() {
       <p className="text-ink-muted text-sm mb-5">Beer marathons, protein goals, anything.</p>
 
       <form onSubmit={submit} className="space-y-4">
-        <div className="bg-white rounded-2xl border border-line shadow-soft p-4 space-y-4">
+        <div className="bg-surface rounded-2xl border border-line shadow-soft p-4 space-y-4">
           <div>
             <label className="label">Title</label>
             <input className="input" required maxLength={100} value={form.title}
@@ -97,7 +97,7 @@ export default function NewCompetitionPage() {
           )}
         </div>
 
-        <div className="bg-white rounded-2xl border border-line shadow-soft p-4 space-y-4">
+        <div className="bg-surface rounded-2xl border border-line shadow-soft p-4 space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="label">Start</label>

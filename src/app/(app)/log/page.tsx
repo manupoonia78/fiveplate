@@ -4,26 +4,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Globe2, ImagePlus, Loader2, Lock, RefreshCw, Sparkles, Users, X } from "lucide-react";
 import imageCompression from "browser-image-compression";
+import { normalizeImage } from "@/lib/image";
 import { Select } from "@/components/Select";
 import { Avatar } from "@/components/Avatar";
-
-type AnalyzedItem = {
-  geminiName: string;
-  displayName?: string;
-  quantityG: number;
-  quantityDescription?: string;
-  source?: "dish-cache" | "gemini-dish" | "none";
-  dishId?: number | null;
-  matchedFoodName?: string | null;
-  similarity?: number | null;
-  autoConfirmed?: boolean;
-  standardServingG?: number;
-  caloriesKcal: number;
-  proteinG: number;
-  carbsG: number;
-  fatG: number;
-  fiberG?: number;
-};
 
 type Analysis = {
   meal_name: string;
@@ -40,11 +23,12 @@ type Analysis = {
   is_vegetarian?: boolean;
   main_ingredients?: string[];
   confidence?: string;
-  // New analyzer fields (matcher path). Optional so legacy analyses still parse.
-  items?: AnalyzedItem[];
-  hasGeminiFallback?: boolean;
-  needsConfirmation?: boolean;
   analyzer?: "matcher" | "legacy";
+  // Cache provenance — passed through to /api/meals so the save endpoint
+  // knows whether to upsert into the Dish cache.
+  cacheSource?: "dish-cache" | "gemini-dish";
+  dishId?: number | null;
+  standardServingG?: number;
 };
 
 type ActiveCompetition = { id: string; title: string; type: string };
@@ -165,7 +149,8 @@ export default function LogMealPage() {
   async function selectFile(file: File) {
     setError(null);
     try {
-      const compressed = await imageCompression(file, { maxSizeMB: 1.2, maxWidthOrHeight: 1600, useWebWorker: true });
+      const normalized = await normalizeImage(file);
+      const compressed = await imageCompression(normalized, { maxSizeMB: 1.2, maxWidthOrHeight: 1600, useWebWorker: true });
       setPickedFile(compressed as unknown as File);
       if (previewUrl) URL.revokeObjectURL(previewUrl);
       setPreviewUrl(URL.createObjectURL(compressed));
@@ -254,7 +239,9 @@ export default function LogMealPage() {
           isVegetarian: analysis.is_vegetarian,
           mainIngredients: analysis.main_ingredients ?? [],
           aiConfidence: analysis.confidence,
-          items: analysis.items ?? undefined,
+          cacheSource: analysis.cacheSource,
+          cachedDishId: analysis.dishId ?? null,
+          standardServingG: analysis.standardServingG,
         }),
       });
       const data = await res.json();
@@ -283,9 +270,12 @@ export default function LogMealPage() {
       <div>
         <StepIndicator current={1}/>
         <h1 className="font-display text-3xl font-bold mb-1">Log a meal</h1>
-        <p className="text-ink-muted text-sm mb-5">Tell us what you ate and add a photo — AI handles the macros.</p>
+        <p className="text-ink-muted text-sm mb-1">Tell us what you ate and add a photo — AI handles the macros.</p>
+        <p className="text-xs text-ink-faint mb-5">
+          Logging coffee? <a href="/log/coffee" className="text-pulse font-semibold hover:underline">Use the brew flow →</a>
+        </p>
 
-        <div className="bg-white rounded-2xl border border-line shadow-soft p-4 space-y-4">
+        <div className="bg-surface rounded-2xl border border-line shadow-soft p-4 space-y-4">
           {/* Photo */}
           <div>
             <label className="label">Photo</label>
@@ -303,8 +293,8 @@ export default function LogMealPage() {
               </div>
             ) : (
               <button type="button" onClick={() => fileInput.current?.click()}
-                className="w-full aspect-[4/3] rounded-xl border-2 border-dashed border-line bg-bg hover:border-amber/50 hover:bg-amber-light/30 transition flex flex-col items-center justify-center gap-2 text-ink-muted">
-                <div className="w-14 h-14 rounded-2xl bg-amber-light text-amber grid place-items-center">
+                className="w-full aspect-[4/3] rounded-xl border-2 border-dashed border-line bg-bg hover:border-pulse/50 hover:bg-pulse-light/30 transition flex flex-col items-center justify-center gap-2 text-ink-muted">
+                <div className="w-14 h-14 rounded-2xl bg-pulse-light text-pulse grid place-items-center">
                   <ImagePlus className="w-7 h-7"/>
                 </div>
                 <div className="font-semibold text-ink">Upload your meal</div>
@@ -328,7 +318,7 @@ export default function LogMealPage() {
             <div className="flex flex-wrap gap-1.5 mt-2">
               {SUGGESTIONS.slice(0, 6).map((s) => (
                 <button key={s} type="button" onClick={() => setDishName(s)}
-                  className="pill hover:bg-amber-light hover:text-amber transition cursor-pointer">
+                  className="pill hover:bg-pulse-light hover:text-pulse transition cursor-pointer">
                   {s}
                 </button>
               ))}
@@ -354,14 +344,13 @@ export default function LogMealPage() {
     return (
       <div>
         <StepIndicator current={2}/>
-        <div className="bg-white rounded-2xl border border-line shadow-soft overflow-hidden">
+        <div className="bg-surface rounded-2xl border border-line shadow-soft overflow-hidden">
           {previewUrl && <img src={previewUrl} className="w-full aspect-[4/3] object-cover"/>}
           <div className="p-8 text-center">
             <div className="inline-flex items-center gap-2 pill-forest mb-3">
               <Loader2 className="w-3.5 h-3.5 animate-spin"/> Analyzing
             </div>
             <div className="font-display text-xl font-semibold">{dishName.trim() ? `Estimating macros for "${dishName.trim()}"…` : "Identifying your meal…"}</div>
-            <p className="text-sm text-ink-muted mt-1">Powered by Gemini 2.5 Flash</p>
           </div>
         </div>
       </div>
@@ -373,9 +362,9 @@ export default function LogMealPage() {
     <div>
       <StepIndicator current={3}/>
       <h1 className="font-display text-3xl font-bold mb-1">Confirm details</h1>
-      <p className="text-ink-muted text-sm mb-4">Edit anything that looks off, then post.</p>
+      <p className="text-ink-muted text-sm mb-4">Edit any macros that look off — your corrections train the model and improve future estimates.</p>
 
-      <div className="bg-white rounded-2xl border border-line shadow-soft mb-4">
+      <div className="bg-surface rounded-2xl border border-line shadow-soft mb-4">
         <div className="overflow-hidden rounded-t-2xl">
           {previewUrl ? (
             <img src={previewUrl} className="w-full aspect-[4/3] object-cover"/>
@@ -404,10 +393,10 @@ export default function LogMealPage() {
           <div>
             <label className="label">Macros</label>
             <div className="grid grid-cols-4 gap-2">
-              <NumField label="Cal"     v={analysis?.calories_kcal} c="#BA7517" onChange={(v) => setAnalysis({ ...analysis!, calories_kcal: v })}/>
-              <NumField label="Protein" v={analysis?.protein_g}     c="#0F6E56" onChange={(v) => setAnalysis({ ...analysis!, protein_g: v })}/>
-              <NumField label="Carbs"   v={analysis?.carbs_g}       c="#BA7517" onChange={(v) => setAnalysis({ ...analysis!, carbs_g: v })}/>
-              <NumField label="Fat"     v={analysis?.fat_g}         c="#993C1D" onChange={(v) => setAnalysis({ ...analysis!, fat_g: v })}/>
+              <NumField label="Cal"     v={analysis?.calories_kcal} c="rgb(var(--amber))" onChange={(v) => setAnalysis({ ...analysis!, calories_kcal: v })}/>
+              <NumField label="Protein" v={analysis?.protein_g}     c="rgb(var(--forest))" onChange={(v) => setAnalysis({ ...analysis!, protein_g: v })}/>
+              <NumField label="Carbs"   v={analysis?.carbs_g}       c="rgb(var(--terra))" onChange={(v) => setAnalysis({ ...analysis!, carbs_g: v })}/>
+              <NumField label="Fat"     v={analysis?.fat_g}         c="rgb(var(--plum))" onChange={(v) => setAnalysis({ ...analysis!, fat_g: v })}/>
             </div>
           </div>
 
@@ -447,17 +436,17 @@ export default function LogMealPage() {
             <div className="grid grid-cols-2 gap-2">
               <button type="button" onClick={() => setIsPublic(true)}
                 className={`rounded-xl border px-3 py-2.5 text-left transition ${
-                  isPublic ? "border-amber bg-amber-light/40" : "border-line bg-white hover:border-ink/20"
+                  isPublic ? "border-pulse bg-pulse-light/40" : "border-line bg-surface hover:border-ink/20"
                 }`}>
                 <div className="flex items-center gap-2">
-                  <Globe2 className={`w-4 h-4 ${isPublic ? "text-amber" : "text-ink-muted"}`}/>
+                  <Globe2 className={`w-4 h-4 ${isPublic ? "text-pulse" : "text-ink-muted"}`}/>
                   <span className="font-semibold text-sm">Everyone</span>
                 </div>
                 <div className="text-[11px] text-ink-faint mt-0.5">Shows in the public feed and on your profile.</div>
               </button>
               <button type="button" onClick={() => setIsPublic(false)}
                 className={`rounded-xl border px-3 py-2.5 text-left transition ${
-                  !isPublic ? "border-forest bg-forest-light/40" : "border-line bg-white hover:border-ink/20"
+                  !isPublic ? "border-forest bg-forest-light/40" : "border-line bg-surface hover:border-ink/20"
                 }`}>
                 <div className="flex items-center gap-2">
                   <Lock className={`w-4 h-4 ${!isPublic ? "text-forest" : "text-ink-muted"}`}/>
@@ -474,11 +463,11 @@ export default function LogMealPage() {
               {sharedWith.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mb-2">
                   {sharedWith.map((f) => (
-                    <span key={f.id} className="inline-flex items-center gap-1.5 bg-amber-light text-amber rounded-full pl-1 pr-2 py-1 text-xs font-semibold">
+                    <span key={f.id} className="inline-flex items-center gap-1.5 bg-pulse-light text-pulse rounded-full pl-1 pr-2 py-1 text-xs font-semibold">
                       <Avatar url={f.avatarUrl} name={f.displayName} size="xs"/>
                       {f.displayName}
                       <button type="button" onClick={() => setSharedWith(sharedWith.filter((x) => x.id !== f.id))}
-                        className="hover:bg-amber/20 rounded-full p-0.5">
+                        className="hover:bg-pulse/20 rounded-full p-0.5">
                         <X className="w-3 h-3"/>
                       </button>
                     </span>
@@ -495,7 +484,7 @@ export default function LogMealPage() {
                 />
                 {friendPickerOpen && (
                   <div
-                    className="absolute z-10 mt-1 left-0 right-0 bg-white border border-line rounded-xl shadow-soft max-h-72 overflow-y-auto overscroll-contain"
+                    className="absolute z-10 mt-1 left-0 right-0 bg-surface border border-line rounded-xl shadow-soft max-h-72 overflow-y-auto overscroll-contain"
                     style={{ WebkitOverflowScrolling: "touch" }}
                   >
                     {/* People you follow (or filtered subset). */}
@@ -568,7 +557,7 @@ export default function LogMealPage() {
                                   <button type="button"
                                     onClick={(e) => { e.stopPropagation(); followUser(p); }}
                                     disabled={followBusy === p.id}
-                                    className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-amber text-white hover:bg-amber/90 disabled:opacity-60 shrink-0">
+                                    className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-pulse text-white hover:bg-pulse/90 disabled:opacity-60 shrink-0">
                                     {followBusy === p.id ? "…" : "Follow"}
                                   </button>
                                 )}
@@ -641,7 +630,7 @@ function StepIndicator({ current }: { current: 1 | 2 | 3 }) {
           <div key={s.n} className="flex items-center flex-1">
             <div className={`flex items-center gap-2 ${i > 0 ? "" : ""}`}>
               <div className={`w-7 h-7 rounded-full grid place-items-center text-xs font-bold transition ${
-                isDone ? "bg-forest text-white" : isActive ? "bg-amber text-white" : "bg-bg text-ink-faint"
+                isDone ? "bg-forest text-white" : isActive ? "bg-pulse text-white" : "bg-bg text-ink-faint"
               }`}>
                 {isDone ? "✓" : s.n}
               </div>
@@ -676,7 +665,7 @@ function NumField({ label, v, c, onChange }: { label: string; v?: number; c: str
       <input
         type="text"
         inputMode="decimal"
-        className="w-full px-2 py-2 rounded-xl border border-line bg-bg text-center font-bold text-base outline-none focus:border-ink/30 focus:ring-2 focus:ring-amber/20"
+        className="w-full px-2 py-2 rounded-xl border border-line bg-bg text-center font-bold text-base outline-none focus:border-ink/30 focus:ring-2 focus:ring-pulse/20"
         style={{ color: c }}
         value={text}
         onFocus={(e) => e.currentTarget.select()}

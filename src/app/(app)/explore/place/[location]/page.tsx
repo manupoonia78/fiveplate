@@ -18,12 +18,12 @@ export default function PlaceDetail() {
       .then((r) => r.json()).then(setData);
   }, [decoded]);
 
-  if (!data) return <div className="bg-white rounded-2xl border border-line p-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto"/></div>;
+  if (!data) return <div className="bg-surface rounded-2xl border border-line p-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto"/></div>;
   if (data.error) {
     return (
       <div>
         <BackButton fallback="/explore"/>
-        <div className="bg-white rounded-2xl border border-line p-10 text-center">
+        <div className="bg-surface rounded-2xl border border-line p-10 text-center">
           <div className="text-4xl mb-3">📍</div>
           <p className="font-semibold">No logs from "{decoded}"</p>
         </div>
@@ -35,13 +35,13 @@ export default function PlaceDetail() {
     <div>
       <BackButton fallback="/explore"/>
 
-      <div className="bg-white rounded-2xl border border-line shadow-soft overflow-hidden mb-4">
+      <div className="bg-surface rounded-2xl border border-line shadow-soft overflow-hidden mb-4">
         <div className="aspect-[16/8] bg-bg overflow-hidden">
           {data.meals[0]?.imageUrl && <img src={data.meals[0].imageUrl} className="w-full h-full object-cover"/>}
         </div>
         <div className="p-5">
           <div className="flex items-center gap-2 mb-1">
-            <MapPin className="w-4 h-4 text-amber"/>
+            <MapPin className="w-4 h-4 text-pulse"/>
             <h1 className="font-display text-2xl font-bold">{data.location}</h1>
           </div>
           <div className="flex items-center gap-3 text-sm text-ink-muted">
@@ -55,7 +55,7 @@ export default function PlaceDetail() {
               <div className="flex flex-wrap gap-1.5">
                 {data.topDishes.map((d: any) => (
                   <Link key={d.name} href={`/explore/dish/${encodeURIComponent(d.name)}`}
-                    className="pill hover:bg-amber-light hover:text-amber transition cursor-pointer">
+                    className="pill hover:bg-pulse-light hover:text-pulse transition cursor-pointer">
                     {d.name} <span className="font-bold">·{d.count}</span>
                   </Link>
                 ))}
@@ -73,7 +73,7 @@ export default function PlaceDetail() {
       <div className="grid grid-cols-2 gap-3">
         {data.meals.map((m: any) => (
           <Link key={m.id} href={`/meal/${m.id}`}
-            className="bg-white rounded-2xl border border-line shadow-soft overflow-hidden group hover:shadow-md transition">
+            className="bg-surface rounded-2xl border border-line shadow-soft overflow-hidden group hover:shadow-md transition">
             <div className="relative aspect-square bg-bg overflow-hidden">
               {m.imageUrl ? (
                 <img src={m.imageUrl} className="w-full h-full object-cover group-hover:scale-105 transition"/>

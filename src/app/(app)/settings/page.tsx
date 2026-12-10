@@ -119,7 +119,7 @@ export default function SettingsPage() {
     } finally { setSaving(false); }
   }
 
-  if (!me) return <div className="bg-white rounded-2xl border border-line p-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto"/></div>;
+  if (!me) return <div className="bg-surface rounded-2xl border border-line p-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto"/></div>;
 
   return (
     <div>
@@ -130,19 +130,19 @@ export default function SettingsPage() {
       <form onSubmit={save} className="space-y-5">
         {/* Avatar + basics — single section */}
         <SectionHeader icon={<UserIcon className="w-4 h-4"/>} title="Profile" desc="Avatar, name, bio"/>
-        <div className="bg-white rounded-2xl border border-line shadow-soft p-5">
+        <div className="bg-surface rounded-2xl border border-line shadow-soft p-5">
           <div className="flex items-center gap-4">
             <div className="relative">
               <Avatar url={form.avatarUrl} name={me.displayName} size="xl" rounded="2xl"/>
               {form.avatarUrl && (
                 <button type="button" onClick={clearAvatar}
-                  className="absolute -top-1 -right-1 w-6 h-6 grid place-items-center rounded-full bg-ink text-white shadow">
+                  className="absolute -top-1 -right-1 w-6 h-6 grid place-items-center rounded-full bg-ink text-bg shadow">
                   <X className="w-3 h-3"/>
                 </button>
               )}
               {uploadingAvatar && (
                 <div className="absolute inset-0 grid place-items-center bg-white/80 rounded-2xl">
-                  <Loader2 className="w-5 h-5 animate-spin text-amber"/>
+                  <Loader2 className="w-5 h-5 animate-spin text-pulse"/>
                 </div>
               )}
             </div>
@@ -158,7 +158,7 @@ export default function SettingsPage() {
         </div>
 
         {/* Basics */}
-        <div className="bg-white rounded-2xl border border-line shadow-soft p-5 space-y-4 -mt-4">
+        <div className="bg-surface rounded-2xl border border-line shadow-soft p-5 space-y-4 -mt-4">
           <div>
             <label className="label">Username</label>
             <input className="input bg-bg cursor-not-allowed text-ink-muted" disabled value={`@${me.username}`}/>
@@ -186,14 +186,14 @@ export default function SettingsPage() {
 
         {/* Dietary */}
         <SectionHeader icon={<Salad className="w-4 h-4"/>} title="Diet" desc="Filters and tags"/>
-        <div className="bg-white rounded-2xl border border-line shadow-soft p-5 space-y-4 -mt-4">
+        <div className="bg-surface rounded-2xl border border-line shadow-soft p-5 space-y-4 -mt-4">
           <div>
             <label className="label">Diet</label>
             <button type="button"
               onClick={() => setForm({ ...form, isVeg: !form.isVeg })}
               className={cn(
                 "w-full flex items-center justify-between rounded-xl border px-3.5 py-2.5 text-sm transition",
-                form.isVeg ? "border-forest/40 bg-forest-light text-forest" : "border-line bg-white"
+                form.isVeg ? "border-forest/40 bg-forest-light text-forest" : "border-line bg-surface"
               )}>
               <span>🌱 Primarily vegetarian</span>
               <span className={cn(
@@ -201,7 +201,7 @@ export default function SettingsPage() {
                 form.isVeg ? "bg-forest" : "bg-line"
               )}>
                 <span className={cn(
-                  "block w-5 h-5 rounded-full bg-white transition",
+                  "block w-5 h-5 rounded-full bg-surface transition",
                   form.isVeg ? "translate-x-4" : "translate-x-0"
                 )}/>
               </span>
@@ -218,7 +218,7 @@ export default function SettingsPage() {
                     className={cn(
                       "px-3 py-1.5 rounded-full text-xs font-semibold border transition capitalize",
                       active ? "bg-forest text-white border-forest"
-                             : "bg-white border-line text-ink-muted hover:border-ink/20"
+                             : "bg-surface border-line text-ink-muted hover:border-ink/20"
                     )}>
                     {active && <Check className="w-3 h-3 inline mr-1"/>}
                     {t.replace(/_/g, " ")}
@@ -231,30 +231,30 @@ export default function SettingsPage() {
 
         {/* Daily macro goals */}
         <SectionHeader icon={<Target className="w-4 h-4"/>} title="Daily goals" desc="Targets per day · weekly = ×7"/>
-        <div id="goals" className="bg-white rounded-2xl border border-line shadow-soft p-5 space-y-4 scroll-mt-20 -mt-4">
+        <div id="goals" className="bg-surface rounded-2xl border border-line shadow-soft p-5 space-y-4 scroll-mt-20 -mt-4">
           {/* AI plan CTA */}
           <Link href="/goals/plan"
-            className="flex items-center gap-3 p-3 rounded-2xl bg-gradient-to-br from-amber-light to-bg border border-amber/20 hover:border-amber/40 transition">
-            <div className="w-10 h-10 rounded-xl bg-white text-amber grid place-items-center shadow-soft shrink-0">
+            className="flex items-center gap-3 p-3 rounded-2xl bg-gradient-to-br from-pulse-light to-bg border border-pulse/20 hover:border-pulse/40 transition">
+            <div className="w-10 h-10 rounded-xl bg-surface text-pulse grid place-items-center shadow-soft shrink-0">
               <Sparkles className="w-5 h-5"/>
             </div>
             <div className="flex-1 min-w-0">
-              <div className="font-semibold text-sm text-amber">Let AI build it for you</div>
-              <div className="text-[11px] text-amber/80">A 1-min survey → a tailored macro plan</div>
+              <div className="font-semibold text-sm text-pulse">Let AI build it for you</div>
+              <div className="text-[11px] text-pulse/80">A 1-min survey → a tailored macro plan</div>
             </div>
-            <Check className="w-4 h-4 text-amber"/>
+            <Check className="w-4 h-4 text-pulse"/>
           </Link>
           <div className="flex items-center gap-3 text-[11px] text-ink-faint uppercase font-semibold tracking-wider">
             <div className="flex-1 h-px bg-line"/> or set manually <div className="flex-1 h-px bg-line"/>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <GoalField label="Calories" unit="kcal" color="#BA7517"
+            <GoalField label="Calories" unit="kcal" color="rgb(var(--amber))"
               value={form.dailyCalories} onChange={(v) => setForm({ ...form, dailyCalories: v })}/>
-            <GoalField label="Protein"  unit="g"    color="#0F6E56"
+            <GoalField label="Protein"  unit="g"    color="rgb(var(--forest))"
               value={form.dailyProteinG} onChange={(v) => setForm({ ...form, dailyProteinG: v })}/>
-            <GoalField label="Carbs"    unit="g"    color="#BA7517"
+            <GoalField label="Carbs"    unit="g"    color="rgb(var(--terra))"
               value={form.dailyCarbsG}   onChange={(v) => setForm({ ...form, dailyCarbsG: v })}/>
-            <GoalField label="Fat"      unit="g"    color="#993C1D"
+            <GoalField label="Fat"      unit="g"    color="rgb(var(--plum))"
               value={form.dailyFatG}     onChange={(v) => setForm({ ...form, dailyFatG: v })}/>
           </div>
           <p className="text-[11px] text-ink-faint">
@@ -283,7 +283,7 @@ export default function SettingsPage() {
 function SectionHeader({ icon, title, desc }: { icon: React.ReactNode; title: string; desc: string }) {
   return (
     <div className="flex items-center gap-2.5 px-1 mt-1">
-      <span className="w-7 h-7 rounded-xl bg-amber-light text-amber grid place-items-center">{icon}</span>
+      <span className="w-7 h-7 rounded-xl bg-pulse-light text-pulse grid place-items-center">{icon}</span>
       <div>
         <div className="font-semibold text-sm">{title}</div>
         <div className="text-[11px] text-ink-faint">{desc}</div>
@@ -302,7 +302,7 @@ function GoalField({ label, unit, color, value, onChange }: { label: string; uni
       <input
         type="text"
         inputMode="decimal"
-        className="w-full px-3 py-2.5 rounded-xl border border-line bg-bg text-center font-bold text-base outline-none focus:border-ink/30 focus:ring-2 focus:ring-amber/20"
+        className="w-full px-3 py-2.5 rounded-xl border border-line bg-bg text-center font-bold text-base outline-none focus:border-ink/30 focus:ring-2 focus:ring-pulse/20"
         style={{ color }}
         value={value}
         placeholder="—"

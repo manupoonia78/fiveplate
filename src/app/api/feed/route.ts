@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { safeRedis } from "@/lib/redis";
+import { hiddenUserIds, excludeBlocked } from "@/lib/moderation";
 
 const PAGE = 12;
 
@@ -11,9 +12,14 @@ export async function GET(req: NextRequest) {
   const filter = (url.searchParams.get("filter") || "all").toLowerCase();
   const user = await getCurrentUser();
 
-  // Try Redis cache for the public first page only.
+  // Guideline 1.2 — a blocked account's plates must not reach this feed.
+  const hidden = await hiddenUserIds(user?.id);
+
+  // Try Redis cache for the public first page only. The cached payload is
+  // shared across every viewer, so anyone with blocks has to skip it —
+  // otherwise they'd be served another user's unfiltered view.
   const cacheKey =
-    !cursor && filter === "all"
+    !cursor && filter === "all" && hidden.length === 0
       ? `feed:public:p1`
       : null;
 
@@ -38,17 +44,36 @@ export async function GET(req: NextRequest) {
     ],
   };
 
-  let where: any = { isPublic: true, ...dedupeShared };
+  const notBlocked = excludeBlocked(hidden);
+
+  let where: any = { isPublic: true, ...dedupeShared, ...notBlocked };
   if (filter === "following" && user) {
     const follows = await prisma.follow.findMany({
       where: { followerId: user.id },
       select: { followingId: true },
     });
-    const ids = follows.map((f) => f.followingId);
-    if (!ids.length) return NextResponse.json({ meals: [], nextCursor: null });
-    where = { isPublic: true, userId: { in: ids }, ...dedupeShared };
+    // A block already severs the follow edge, but filter anyway so a stale
+    // row can never resurrect blocked content here.
+    const ids = follows.map((f) => f.followingId).filter((id) => !hidden.includes(id));
+    // Your own plates belong in your own feed. Mobile has no public tab any
+    // more (discovery is Explore's job), so without this a user who follows
+    // nobody would stare at a permanently empty screen. Own rows bypass the
+    // isPublic gate — it's your feed.
+    // AND, not a spread: `dedupeShared` is itself an OR clause and would be
+    // clobbered by the audience OR below.
+    where = {
+      AND: [
+        dedupeShared,
+        {
+          OR: [
+            { userId: user.id },
+            { userId: { in: ids }, isPublic: true },
+          ],
+        },
+      ],
+    };
   } else if (filter === "competitions") {
-    where = { isPublic: true, competitionId: { not: null }, ...dedupeShared };
+    where = { isPublic: true, competitionId: { not: null }, ...dedupeShared, ...notBlocked };
   }
 
   const meals = await prisma.mealLog.findMany({
@@ -81,6 +106,9 @@ export async function GET(req: NextRequest) {
     for (const s of siblings) {
       // Skip the creator — sharedWith is the *other* eaters.
       if (s.userId === s.sharedById) continue;
+      // …and skip blocked accounts, so a block can't be worked around by
+      // appearing as a co-eater on someone else's plate.
+      if (hidden.includes(s.userId)) continue;
       const k = s.sharedGroupId!;
       (sharedByGroup[k] ||= []).push(s.user);
     }

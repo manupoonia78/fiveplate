@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import { pushComment } from "@/lib/push/social";
+import { isBlockedBetween } from "@/lib/moderation";
+
+export const runtime = "nodejs";
 
 const Body = z.object({ text: z.string().min(1).max(500) });
 
@@ -15,6 +19,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const meal = await prisma.mealLog.findUnique({ where: { id: params.id } });
   if (!meal) return NextResponse.json({ error: "not_found" }, { status: 404 });
+
+  // Blocked in either direction — the meal is invisible to this user, so
+  // commenting on it must fail the same way a missing meal does.
+  if (meal.userId !== user.id && (await isBlockedBetween(user.id, meal.userId))) {
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
+  }
 
   const [comment] = await prisma.$transaction([
     prisma.mealComment.create({
@@ -35,6 +45,12 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
         preview: body.text.slice(0, 200),
       },
     });
+    await pushComment({
+      recipientId: meal.userId,
+      actorId: user.id,
+      mealId: params.id,
+      text: body.text,
+    }).catch((e) => console.error("[push] comment", e));
   }
 
   return NextResponse.json({ comment });

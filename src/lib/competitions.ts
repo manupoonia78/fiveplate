@@ -49,10 +49,3 @@ export async function rerank(competitionId: string) {
     )
   );
 }
-
-export function competitionStatus(c: { startDate: Date; endDate: Date; status: string }) {
-  const now = new Date();
-  if (now < c.startDate) return "DRAFT";
-  if (now > c.endDate) return "ENDED";
-  return "ACTIVE";
-}

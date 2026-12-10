@@ -17,25 +17,25 @@ type Insight = {
 
 const MOOD_THEME: Record<Insight["mood"], { gradient: string; ring: string; chip: string; icon: React.ReactNode; label: string }> = {
   celebrate: {
-    gradient: "linear-gradient(135deg, #0F6E56 0%, #1C1C1A 100%)",
+    gradient: "linear-gradient(135deg, rgb(var(--forest)) 0%, #0B0F12 100%)",
     ring: "ring-forest/30",
     chip: "bg-forest-light text-forest",
     icon: <TrendingUp className="w-4 h-4"/>,
-    label: "Crushing it",
+    label: "Trending up",
   },
   nudge: {
-    gradient: "linear-gradient(135deg, #BA7517 0%, #993C1D 100%)",
-    ring: "ring-amber/30",
-    chip: "bg-amber-light text-amber",
+    gradient: "linear-gradient(135deg, rgb(var(--pulse)) 0%, rgb(var(--pulse-2)) 130%)",
+    ring: "ring-pulse/30",
+    chip: "bg-pulse-light text-pulse",
     icon: <Sparkles className="w-4 h-4"/>,
-    label: "Today's insight",
+    label: "Today's reading",
   },
   warn: {
-    gradient: "linear-gradient(135deg, #993C1D 0%, #1C1C1A 100%)",
+    gradient: "linear-gradient(135deg, rgb(var(--terra)) 0%, #0B0F12 100%)",
     ring: "ring-terra/30",
     chip: "bg-terra-light text-terra",
     icon: <AlertTriangle className="w-4 h-4"/>,
-    label: "Worth noting",
+    label: "Pattern detected",
   },
 };
 
@@ -70,17 +70,17 @@ export function DailyInsight() {
 
   if (loading) {
     return (
-      <div className="rounded-2xl p-4 mb-4 border border-line bg-white shadow-soft flex items-center gap-3">
-        <Loader2 className="w-4 h-4 animate-spin text-amber"/>
-        <span className="text-sm text-ink-muted">Reading your week…</span>
+      <div className="rounded-2xl p-4 mb-4 border border-line bg-surface shadow-soft flex items-center gap-3">
+        <Loader2 className="w-4 h-4 animate-spin text-pulse"/>
+        <span className="text-sm text-ink-muted">Reading your body&apos;s week…</span>
       </div>
     );
   }
   if (error || !insight) {
     return (
       <button onClick={load}
-        className="w-full rounded-2xl p-4 mb-4 border border-line bg-white text-left shadow-soft flex items-center gap-3 hover:shadow-md transition">
-        <RefreshCw className="w-4 h-4 text-amber"/>
+        className="w-full rounded-2xl p-4 mb-4 border border-line bg-surface text-left shadow-soft flex items-center gap-3 hover:shadow-md transition">
+        <RefreshCw className="w-4 h-4 text-pulse"/>
         <span className="text-sm text-ink-muted">Couldn't load your insight — tap to retry.</span>
       </button>
     );
@@ -117,9 +117,9 @@ export function DailyInsight() {
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 bg-ink/50 backdrop-blur-sm grid place-items-end sm:place-items-center p-0 sm:p-6"
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm grid place-items-end sm:place-items-center p-0 sm:p-6"
           onClick={(e) => e.target === e.currentTarget && setOpen(false)}>
-          <div className="bg-white w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border border-line shadow-soft max-h-[92vh] overflow-y-auto animate-[slideUp_240ms_ease-out]">
+          <div className="bg-surface w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border border-line shadow-soft max-h-[92vh] overflow-y-auto animate-[slideUp_240ms_ease-out]">
             {/* Sheet handle on mobile */}
             <div className="sm:hidden pt-2 pb-1 flex justify-center">
               <div className="w-10 h-1 rounded-full bg-line"/>

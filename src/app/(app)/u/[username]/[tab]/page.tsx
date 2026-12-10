@@ -47,15 +47,15 @@ export default function FollowersFollowingPage() {
         <h1 className="font-display text-2xl font-bold capitalize">{tab}</h1>
         {data?.target && (
           <p className="text-sm text-ink-muted">
-            of <Link className="text-amber font-semibold" href={`/u/${username}`}>{data.target.displayName}</Link>
+            of <Link className="text-pulse font-semibold" href={`/u/${username}`}>{data.target.displayName}</Link>
           </p>
         )}
       </div>
 
-      {!data && <div className="bg-white rounded-2xl border border-line p-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto"/></div>}
+      {!data && <div className="bg-surface rounded-2xl border border-line p-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto"/></div>}
 
       {data && data.users.length === 0 && (
-        <div className="bg-white rounded-2xl border border-line p-10 text-center">
+        <div className="bg-surface rounded-2xl border border-line p-10 text-center">
           <div className="text-4xl mb-3">👥</div>
           <p className="text-sm text-ink-muted">
             {tab === "followers" ? "No followers yet." : "Not following anyone yet."}
@@ -63,7 +63,7 @@ export default function FollowersFollowingPage() {
         </div>
       )}
 
-      <div className="bg-white rounded-2xl border border-line shadow-soft overflow-hidden">
+      <div className="bg-surface rounded-2xl border border-line shadow-soft overflow-hidden">
         {data?.users.map((u, i) => (
           <div key={u.id}
             className={cn(

@@ -2,43 +2,186 @@
 @tailwind components;
 @tailwind utilities;
 
-html, body { height: 100%; }
-body {
-  background: #F8F7F4;
-  color: #1C1C1A;
-  -webkit-font-smoothing: antialiased;
+/* Fonts load via next/font in app/layout.tsx (self-hosted, preloaded, no
+   render-blocking third-party request) and are exposed as --font-inter /
+   --font-display / --font-mono. */
+
+@layer base {
+  :root {
+    /* Bare "R G B" triplets so Tailwind alpha modifiers keep working.
+       Light theme: "porcelain lab" — cool, clinical, precise. */
+    --bg: 246 248 249;
+    --surface: 255 255 255;
+    --elevated: 238 242 244;
+    --ink: 14 22 27;
+    --ink-muted: 94 108 117;
+    --ink-faint: 146 158 166;
+    --line: 222 229 233;
+    --shadow: 15 30 40;
+
+    /* Brand signal: the "pulse" — emerald into cyan. The color of a live
+       reading. */
+    --pulse: 5 150 105;
+    --pulse-2: 8 145 178;
+    --pulse-light: 214 246 235;
+
+    /* Data channels. Names kept from v1 so existing utilities re-tune in
+       place: amber = energy/calories, forest = protein/biometrics,
+       terra = heart/risk/carbs, plum = sleep/recovery/fat. */
+    --amber: 176 108 12;
+    --amber-light: 251 240 216;
+    --forest: 13 118 90;
+    --forest-light: 220 245 236;
+    --terra: 190 55 45;
+    --terra-light: 252 233 230;
+    --plum: 109 74 190;
+    --plum-light: 238 234 252;
+  }
+
+  .dark {
+    /* Dark theme: "graphite console" — the primary identity. A live feed of
+       the body reads best as luminous data on near-black. */
+    --bg: 9 12 14;
+    --surface: 16 20 23;
+    --elevated: 24 29 33;
+    --ink: 235 240 243;
+    --ink-muted: 153 164 173;
+    --ink-faint: 104 115 124;
+    --line: 41 48 54;
+    --shadow: 0 0 0;
+
+    --pulse: 52 211 153;
+    --pulse-2: 34 211 238;
+    --pulse-light: 8 44 35;
+
+    --amber: 245 179 66;
+    --amber-light: 55 41 15;
+    --forest: 62 200 155;
+    --forest-light: 13 48 38;
+    --terra: 248 113 96;
+    --terra-light: 60 25 20;
+    --plum: 167 139 250;
+    --plum-light: 42 34 66;
+  }
+
+  html { height: 100%; }
+  body {
+    height: 100%;
+    background: rgb(var(--bg));
+    color: rgb(var(--ink));
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Theme swaps shouldn't animate everything permanently, but large surfaces
+     flipping instantly while text lags reads as a glitch. The class is added
+     for the duration of the toggle only. */
+  html.theme-transition,
+  html.theme-transition *,
+  html.theme-transition *::before,
+  html.theme-transition *::after {
+    transition: background-color .25s ease, border-color .25s ease, color .25s ease;
+  }
+
+  ::selection { background: rgb(var(--pulse) / 0.24); }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--pulse));
+    outline-offset: 2px;
+  }
+
+  /* Stops biometric counters jittering as digits change width. */
+  .tnum { font-variant-numeric: tabular-nums; }
 }
 
 @layer components {
   .btn {
-    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full font-semibold text-sm transition-all active:scale-[.98] disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full font-semibold text-sm
+           transition-all duration-200 active:scale-[.97]
+           disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100;
   }
-  .btn-primary { @apply btn bg-ink text-white hover:bg-ink/90; }
-  .btn-amber   { @apply btn bg-amber text-white hover:bg-amber/90; }
-  .btn-ghost   { @apply btn bg-white border border-line hover:bg-bg; }
-  .btn-danger  { @apply btn bg-terra text-white hover:bg-terra/90; }
+  .btn-primary { @apply btn bg-ink text-bg hover:opacity-90 shadow-soft; }
+  /* Brand CTA. Class name kept from v1 (`btn-amber`) so every existing CTA
+     across the app upgrades in place; `btn-pulse` is the alias new code
+     should use. */
+  .btn-amber, .btn-pulse {
+    @apply btn text-white shadow-soft hover:shadow-glow hover:brightness-110;
+    background: linear-gradient(120deg, rgb(var(--pulse)), rgb(var(--pulse-2)));
+  }
+  .btn-ghost  { @apply btn bg-surface border border-line text-ink hover:bg-elevated; }
+  .btn-danger { @apply btn bg-terra text-white hover:brightness-110; }
 
   .input {
-    @apply w-full px-3.5 py-2.5 rounded-xl border border-line bg-white text-sm outline-none focus:border-ink/30 focus:ring-2 focus:ring-amber/20 transition;
+    @apply w-full px-3.5 py-2.5 rounded-xl border border-line bg-surface text-ink text-sm
+           placeholder:text-ink-faint outline-none transition
+           focus:border-pulse/50 focus:ring-4 focus:ring-pulse/15;
   }
   .label { @apply block text-xs font-semibold text-ink-muted uppercase tracking-wider mb-1.5; }
 
-  .card { @apply bg-white rounded-2xl border border-line shadow-soft; }
+  .card { @apply bg-surface rounded-2xl border border-line shadow-soft; }
+  .card-interactive { @apply card transition-all duration-300 hover:shadow-lift hover:-translate-y-0.5 hover:border-pulse/25; }
 
-  .pill { @apply inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-bg text-ink-muted; }
-  .pill-amber { @apply pill bg-amber-light text-amber; }
+  .pill { @apply inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-elevated text-ink-muted; }
+  .pill-pulse  { @apply pill bg-pulse-light text-pulse; }
+  .pill-amber  { @apply pill bg-amber-light text-amber; }
   .pill-forest { @apply pill bg-forest-light text-forest; }
-  .pill-terra { @apply pill bg-terra-light text-terra; }
-  .pill-dark { @apply pill bg-ink text-white; }
+  .pill-terra  { @apply pill bg-terra-light text-terra; }
+  .pill-plum   { @apply pill bg-plum-light text-plum; }
+  .pill-dark   { @apply pill bg-ink text-bg; }
 
-  .tab-pill {
-    @apply px-4 py-1.5 rounded-full text-sm font-semibold transition-all border;
+  .tab-pill { @apply px-4 py-1.5 rounded-full text-sm font-semibold transition-all border; }
+  .tab-pill-active { @apply bg-ink text-bg border-ink; }
+  .tab-pill-idle   { @apply bg-surface text-ink-muted border-line hover:text-ink hover:border-ink/20; }
+
+  .skeleton { @apply relative overflow-hidden bg-elevated rounded-xl; }
+  .skeleton::after {
+    @apply absolute inset-0 -translate-x-full animate-shimmer;
+    content: "";
+    background: linear-gradient(90deg, transparent, rgb(var(--ink) / 0.06), transparent);
   }
-  .tab-pill-active { @apply bg-ink text-white border-ink; }
-  .tab-pill-idle { @apply bg-white text-ink-muted border-line hover:text-ink; }
+
+  /* Small mono label used over biometric readouts — the typographic signature
+     of the console aesthetic. */
+  .readout-label {
+    @apply font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-ink-faint;
+  }
+}
+
+@layer utilities {
+  /* Frosted panel for the sticky nav and overlays. */
+  .glass {
+    background: rgb(var(--surface) / 0.72);
+    backdrop-filter: blur(16px) saturate(180%);
+    -webkit-backdrop-filter: blur(16px) saturate(180%);
+  }
+
+  /* Brand gradient text. `text-gradient-warm` kept as an alias so existing
+     call sites re-tune in place. */
+  .text-gradient-warm,
+  .text-gradient-pulse {
+    background: linear-gradient(100deg, rgb(var(--pulse)), rgb(var(--pulse-2)));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  /* Horizontal card rails scroll without a visible scrollbar. */
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+
+  .safe-bottom { padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+  /* Staggered list reveal — children set --i inline. */
+  .stagger > * { animation-delay: calc(var(--i, 0) * 70ms); }
 }
 
 .heatmap-cell { width: 12px; height: 12px; border-radius: 3px; }
 
-/* Fonts */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Fraunces:wght@500;600;700;800&display=swap');
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

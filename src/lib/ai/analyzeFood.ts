@@ -1,4 +1,5 @@
-import { GoogleGenerativeAI, SchemaType } from "@google/generative-ai";
+import { SchemaType } from "@google/generative-ai";
+import { getGenerativeModel, hasGenAICredentials } from "./genaiClient";
 import { withRetry } from "./retry";
 
 export type FoodAnalysis = {
@@ -19,10 +20,22 @@ export type FoodAnalysis = {
   error?: string;
 };
 
-function buildPrompt(dishName?: string, hasImage = true) {
+function buildPrompt(dishName?: string, hasImage = true, portionHint?: string) {
   const hint = dishName?.trim();
   const hasHint = !!hint;
-  return `You are a nutrition expert with deep knowledge of Indian, Asian, and global cuisines. Your job is to estimate macros${hasImage ? " for what's actually visible in the photo" : " for the dish the user describes"}, conservatively.
+  const portion = portionHint?.trim();
+  const portionBlock = portion
+    ? `
+
+PORTION (stated by the user): "${portion}".
+This is the amount they actually ate — treat it as authoritative and size every
+number to it. It may be a count ("2 rotis", "3 idlis"), a vessel ("1 katori",
+"a large bowl", "half plate"), a weight ("250g"), or vague ("small"). Convert it
+to grams using the reference table below, put that number in serving_size_g, and
+scale calories, macros AND micronutrients to it. Do not silently substitute a
+"standard" serving.`
+    : "";
+  return `You are a nutrition expert with deep knowledge of Indian, Asian, and global cuisines. Your job is to estimate macros${hasImage ? " for what's actually visible in the photo" : " for the dish the user describes"}, conservatively.${portionBlock}
 
 ${hasImage
   ? (hasHint
@@ -77,6 +90,17 @@ Worked example — a typical home thali (1 roti ~35g, ½ katori dal ~120g, ½ ka
 {"meal_name":"Veg thali","cuisine":"Indian","serving_size_g":385,"calories_kcal":520,"protein_g":15,"carbs_g":78,"fat_g":14,"fiber_g":8,"is_vegetarian":true,"confidence":"medium"}
 Note: 15*4 + 78*4 + 14*9 = 498, within 10% of 520. ✓
 
+MICRONUTRIENTS ARE NOT OPTIONAL. fiber_g, sugar_g and sodium_mg must ALWAYS be
+present and must always be your best estimate for this portion — never omit them,
+never return 0 as a placeholder for "unknown". Reference points:
+- Sodium is dominated by added salt: home-cooked Indian mains ~400-800mg per
+  serving, restaurant/takeaway 800-1600mg, packaged noodles/chips 700-1200mg,
+  plain rice/roti/fruit <50mg.
+- Sugar means total sugars including what's naturally in fruit and dairy: plain
+  savoury mains 1-5g, curd/milk-based 8-12g, desserts/sweet drinks 20-45g.
+- Fiber tracks whole grains, legumes, vegetables and fruit: refined-carb dishes
+  1-3g, mixed thali 6-10g, legume-heavy or salad-heavy plates 10-15g.
+
 Return ONLY a single valid minified JSON object — no prose, no markdown.
 
 Schema:
@@ -120,22 +144,22 @@ export async function analyzeFood(
   imageBase64: string | null,
   mimeType = "image/jpeg",
   dishName?: string,
+  portionHint?: string,
 ): Promise<FoodAnalysis> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) return mockAnalysis(dishName);
+  if (!hasGenAICredentials()) return mockAnalysis(dishName);
   if (!imageBase64 && !dishName?.trim()) {
     throw new Error("analyzeFood requires either an image or a dish name");
   }
 
   try {
-    const genai = new GoogleGenerativeAI(key);
-    const model = genai.getGenerativeModel({
-      model: "gemini-2.5-flash",
+    const model = getGenerativeModel({
+      model: "gemini-3.5-flash",
       generationConfig: {
         responseMimeType: "application/json",
         // Greedy decoding — for a numeric estimation task we want the model's
         // single best answer, not a sample.
         temperature: 0,
+        topP: 0.1,
         // Strict typed schema. The lite model is more prone to drifting into
         // free-form prose without this — pinning the shape stops that.
         responseSchema: {
@@ -157,11 +181,17 @@ export async function analyzeFood(
             confidence:       { type: SchemaType.STRING, enum: ["high", "medium", "low"] },
             error:            { type: SchemaType.STRING },
           },
-          required: ["meal_name", "calories_kcal", "protein_g", "carbs_g", "fat_g"],
+          // Micros are required at the schema level too, not just in the
+          // prose — the model drops optional numeric fields under load and
+          // that's exactly how sugar/sodium went missing on half the logs.
+          required: [
+            "meal_name", "calories_kcal", "protein_g", "carbs_g", "fat_g",
+            "fiber_g", "sugar_g", "sodium_mg",
+          ],
         },
       },
     });
-    const prompt = buildPrompt(dishName, !!imageBase64);
+    const prompt = buildPrompt(dishName, !!imageBase64, portionHint);
     const parts: any[] = imageBase64
       ? [{ inlineData: { data: imageBase64, mimeType } }, prompt]
       : [prompt];
@@ -178,7 +208,7 @@ export async function analyzeFood(
       // text alone — retry without the photo.
       if (dishName?.trim() && imageBase64) {
         console.warn("[analyzeFood] gemini refused on image; retrying with text-only");
-        return analyzeFood(null, mimeType, dishName);
+        return analyzeFood(null, mimeType, dishName, portionHint);
       }
       throw new Error("gemini_refused");
     }

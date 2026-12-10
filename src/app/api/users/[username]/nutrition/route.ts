@@ -79,6 +79,20 @@ export async function GET(req: NextRequest, { params }: { params: { username: st
   }
   const days = Object.values(buckets).sort((a, b) => a.date.localeCompare(b.date));
 
+  // Which meal windows today already have something in them. Drives the
+  // mobile "you haven't logged lunch" reminders — a nudge that fires after
+  // you've already logged is worse than no nudge at all. An explicit mealType
+  // wins; otherwise fall back to the clock, since AI-analysed logs don't
+  // always carry one.
+  const todayStart = startOfDay();
+  const windows = { lunch: false, dinner: false };
+  for (const m of meals) {
+    if (m.createdAt < todayStart) continue;
+    const h = m.createdAt.getHours();
+    if (m.mealType === "LUNCH" || (!m.mealType && h >= 11 && h < 16)) windows.lunch = true;
+    if (m.mealType === "DINNER" || (!m.mealType && h >= 18 && h < 23)) windows.dinner = true;
+  }
+
   // Average over days that had at least 1 meal — more meaningful than dividing by all days.
   const activeDays = days.filter((d) => d.meals > 0).length;
   const avgPerDay = activeDays > 0 ? {
@@ -96,6 +110,7 @@ export async function GET(req: NextRequest, { params }: { params: { username: st
     activeDays,
     daysInPeriod: days.length,
     mealCount: meals.length,
+    windows,
     days,
   });
 }

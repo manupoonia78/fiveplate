@@ -3,10 +3,11 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { Loader2, Lock, Send, Heart, MessageCircle, Bookmark, Trophy, MapPin, Clock, Users, Trash2, AlertTriangle } from "lucide-react";
+import { Loader2, Lock, Send, Heart, MessageCircle, Bookmark, Trophy, MapPin, Clock, Users, Trash2, AlertTriangle, Pencil } from "lucide-react";
 import { timeAgo } from "@/lib/utils";
 import { BackButton } from "@/components/BackButton";
 import { Avatar } from "@/components/Avatar";
+import { EditMealModal } from "@/components/EditMealModal";
 
 const MEAL_TYPE_EMOJI: Record<string, string> = {
   BREAKFAST: "🌅", LUNCH: "☀️", DINNER: "🌙", SNACK: "🍪", DRINK: "🥤", DESSERT: "🍰",
@@ -24,6 +25,7 @@ export default function MealDetail() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [editOpen, setEditOpen] = useState(false);
 
   async function load() {
     const r = await fetch(`/api/meals/${id}`);
@@ -77,8 +79,8 @@ export default function MealDetail() {
     } finally { setDeleting(false); }
   }
 
-  if (!data) return <div className="bg-white rounded-2xl border border-line p-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto"/></div>;
-  if (data.error) return <div className="bg-white rounded-2xl border border-line p-8 text-center text-ink-muted">Not found.</div>;
+  if (!data) return <div className="bg-surface rounded-2xl border border-line p-8 text-center"><Loader2 className="w-6 h-6 animate-spin mx-auto"/></div>;
+  if (data.error) return <div className="bg-surface rounded-2xl border border-line p-8 text-center text-ink-muted">Not found.</div>;
 
   const m = data.meal;
   // Macros are stored split per-eater in the DB. The post should show the
@@ -113,20 +115,29 @@ export default function MealDetail() {
           <BackButton fallback="/feed" variant="overlay"/>
         </div>
         {m.isMine && (
-          <button
-            onClick={() => setConfirmDelete(true)}
-            aria-label="Delete meal"
-            className="absolute top-3 right-3 z-10 inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/90 text-terra shadow-soft backdrop-blur ring-1 ring-black/5 hover:bg-white active:scale-95 transition"
-          >
-            <Trash2 className="w-4 h-4"/>
-          </button>
+          <div className="absolute top-3 right-3 z-10 flex items-center gap-2">
+            <button
+              onClick={() => setEditOpen(true)}
+              aria-label="Edit meal"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/90 text-ink shadow-soft backdrop-blur ring-1 ring-black/5 hover:bg-surface active:scale-95 transition"
+            >
+              <Pencil className="w-4 h-4"/>
+            </button>
+            <button
+              onClick={() => setConfirmDelete(true)}
+              aria-label="Delete meal"
+              className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/90 text-terra shadow-soft backdrop-blur ring-1 ring-black/5 hover:bg-surface active:scale-95 transition"
+            >
+              <Trash2 className="w-4 h-4"/>
+            </button>
+          </div>
         )}
       </div>
 
       {/* Body */}
       <div className="px-4 pt-4 pb-32 space-y-4">
         {/* Title + author card overlapping hero */}
-        <div className="bg-white rounded-2xl border border-line shadow-soft p-5 -mt-12 relative">
+        <div className="bg-surface rounded-2xl border border-line shadow-soft p-5 -mt-12 relative">
           <div className="flex items-center gap-3 mb-3">
             <Link href={`/u/${m.user.username}`}>
               <Avatar url={m.user.avatarUrl} name={m.user.displayName} size="md"/>
@@ -154,7 +165,7 @@ export default function MealDetail() {
               <span>Shared with</span>
               {m.sharedWith.map((p: any, i: number) => (
                 <span key={p.id}>
-                  <Link href={`/u/${p.username}`} className="font-semibold text-ink hover:text-amber">@{p.username}</Link>
+                  <Link href={`/u/${p.username}`} className="font-semibold text-ink hover:text-pulse">@{p.username}</Link>
                   {i < m.sharedWith.length - 1 && <span>,</span>}
                 </span>
               ))}
@@ -169,7 +180,9 @@ export default function MealDetail() {
                 {MEAL_TYPE_EMOJI[m.mealType] ?? "🍽"} {m.mealType.toLowerCase()}
               </span>
             )}
-            {m.aiConfidence && <span className="pill-forest text-[10px]">AI · {m.aiConfidence}</span>}
+            {m.aiConfidence
+              ? <span className="pill-forest text-[10px]">✦ AI · {m.aiConfidence.toLowerCase()}</span>
+              : <span className="pill text-[10px]">✎ manual</span>}
             {m.competition && (
               <Link href={`/competitions/${m.competition.id}`} className="pill-amber text-[10px]">
                 <Trophy className="w-2.5 h-2.5"/> {m.competition.title}
@@ -183,15 +196,15 @@ export default function MealDetail() {
 
         {/* Macro cards */}
         <div className="grid grid-cols-4 gap-2">
-          <MacroCard v={full.calories} l="Calories" u="kcal" c="#BA7517" bg="bg-amber-light"/>
-          <MacroCard v={full.protein}  l="Protein"  u="g"    c="#0F6E56" bg="bg-forest-light"/>
-          <MacroCard v={full.carbs}    l="Carbs"    u="g"    c="#BA7517" bg="bg-amber-light"/>
-          <MacroCard v={full.fat}      l="Fat"      u="g"    c="#993C1D" bg="bg-terra-light"/>
+          <MacroCard v={full.calories} l="Calories" u="kcal" c="rgb(var(--amber))" bg="bg-amber-light"/>
+          <MacroCard v={full.protein}  l="Protein"  u="g"    c="rgb(var(--forest))" bg="bg-forest-light"/>
+          <MacroCard v={full.carbs}    l="Carbs"    u="g"    c="rgb(var(--terra))" bg="bg-terra-light"/>
+          <MacroCard v={full.fat}      l="Fat"      u="g"    c="rgb(var(--plum))" bg="bg-plum-light"/>
         </div>
 
         {/* Sub-stats */}
         {(full.fiber != null || full.sugar != null || full.sodium != null || full.serving != null) && (
-          <div className="bg-white rounded-2xl border border-line shadow-soft p-4">
+          <div className="bg-surface rounded-2xl border border-line shadow-soft p-4">
             <div className="text-[10px] text-ink-faint uppercase font-semibold tracking-wider mb-2">Nutrition details</div>
             <div className="grid grid-cols-2 gap-y-2 gap-x-4 text-sm">
               {full.serving != null && <Row label="Serving" v={`${full.serving}g`}/>}
@@ -203,7 +216,7 @@ export default function MealDetail() {
         )}
 
         {m.mainIngredients?.length > 0 && (
-          <div className="bg-white rounded-2xl border border-line shadow-soft p-4">
+          <div className="bg-surface rounded-2xl border border-line shadow-soft p-4">
             <div className="text-[10px] text-ink-faint uppercase font-semibold tracking-wider mb-2">Ingredients</div>
             <div className="flex flex-wrap gap-1.5">
               {m.mainIngredients.map((i: string) => <span key={i} className="pill">{i}</span>)}
@@ -214,11 +227,11 @@ export default function MealDetail() {
         {/* Comments */}
         <div>
           <div className="flex items-center gap-2 mb-2 px-1">
-            <MessageCircle className="w-4 h-4 text-amber"/>
+            <MessageCircle className="w-4 h-4 text-pulse"/>
             <h2 className="font-display text-lg font-bold">Comments</h2>
             <span className="pill text-[10px]">{m.comments.length}</span>
           </div>
-          <div className="bg-white rounded-2xl border border-line shadow-soft p-4">
+          <div className="bg-surface rounded-2xl border border-line shadow-soft p-4">
             {m.comments.length === 0 && (
               <div className="text-sm text-ink-muted text-center py-3">Be the first to comment.</div>
             )}
@@ -243,7 +256,7 @@ export default function MealDetail() {
       </div>
 
       {/* Sticky bottom action bar */}
-      <div className="fixed bottom-16 inset-x-0 z-20 bg-white border-t border-line">
+      <div className="fixed bottom-16 inset-x-0 z-20 bg-surface border-t border-line">
         <div className="max-w-lg mx-auto px-3 py-2 flex items-center gap-2">
           <button onClick={toggleLike}
             className={`flex flex-col items-center justify-center w-12 h-12 rounded-2xl transition ${
@@ -254,7 +267,7 @@ export default function MealDetail() {
           </button>
           <form onSubmit={comment} className="flex-1 flex gap-2">
             <input
-              className="flex-1 px-3.5 py-2.5 rounded-full border border-line bg-bg text-sm outline-none focus:border-ink/30 focus:ring-2 focus:ring-amber/20"
+              className="flex-1 px-3.5 py-2.5 rounded-full border border-line bg-bg text-sm outline-none focus:border-ink/30 focus:ring-2 focus:ring-pulse/20"
               maxLength={500}
               placeholder="Add a comment…"
               value={text}
@@ -275,11 +288,32 @@ export default function MealDetail() {
         </div>
       </div>
 
+      <EditMealModal
+        open={editOpen}
+        meal={m.isMine ? {
+          id: m.id,
+          caption: m.caption ?? null,
+          location: m.location ?? null,
+          mealType: m.mealType ?? null,
+          cuisine: m.cuisine ?? null,
+          isPublic: m.isPublic,
+          competitionId: m.competitionId ?? null,
+          caloriesKcal: m.caloriesKcal,
+          proteinG: m.proteinG,
+          carbsG: m.carbsG,
+          fatG: m.fatG,
+          fiberG: m.fiberG ?? null,
+          sharedWith: m.sharedWith ?? [],
+        } : null}
+        onClose={() => setEditOpen(false)}
+        onSaved={() => { load(); router.refresh(); }}
+      />
+
       {/* Delete confirmation */}
       {confirmDelete && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-ink/40 backdrop-blur-sm p-6"
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 backdrop-blur-sm p-6"
           onClick={(e) => e.target === e.currentTarget && !deleting && setConfirmDelete(false)}>
-          <div className="bg-white rounded-2xl border border-line shadow-soft p-6 w-full max-w-sm">
+          <div className="bg-surface rounded-2xl border border-line shadow-soft p-6 w-full max-w-sm">
             <div className="w-12 h-12 rounded-2xl bg-terra-light text-terra grid place-items-center mb-3">
               <AlertTriangle className="w-6 h-6"/>
             </div>

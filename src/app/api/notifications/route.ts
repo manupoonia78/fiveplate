@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import { hiddenUserIds } from "@/lib/moderation";
 
 export const runtime = "nodejs";
 
@@ -10,9 +11,14 @@ export async function GET(_req: NextRequest) {
   const user = await getCurrentUser();
   if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
+  // Blocking already deletes that account's notifications, but filter here
+  // too so anything raced in mid-block never surfaces.
+  const hidden = await hiddenUserIds(user.id);
+  const notFromBlocked = hidden.length ? { actorId: { notIn: hidden } } : {};
+
   const [items, unreadCount] = await Promise.all([
     prisma.notification.findMany({
-      where: { recipientId: user.id },
+      where: { recipientId: user.id, ...notFromBlocked },
       orderBy: { createdAt: "desc" },
       take: 30,
       include: {
@@ -20,7 +26,7 @@ export async function GET(_req: NextRequest) {
         meal:  { select: { id: true, mealName: true, imageUrl: true } },
       },
     }),
-    prisma.notification.count({ where: { recipientId: user.id, readAt: null } }),
+    prisma.notification.count({ where: { recipientId: user.id, readAt: null, ...notFromBlocked } }),
   ]);
 
   return NextResponse.json({ items, unreadCount });

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { hashPassword, createSession } from "@/lib/auth";
+import { hashPassword, createSession, issueTokens } from "@/lib/auth";
 
 const Body = z.object({
   email: z.string().email(),
@@ -39,5 +39,12 @@ export async function POST(req: NextRequest) {
   });
 
   await createSession(user.id);
-  return NextResponse.json({ user });
+  const tokens = await issueTokens(user.id);
+  return NextResponse.json({
+    user,
+    access: tokens.access,
+    refresh: tokens.refresh,
+    accessTtl: tokens.accessTtl,
+    refreshTtl: tokens.refreshTtl,
+  });
 }

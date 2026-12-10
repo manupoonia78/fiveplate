@@ -18,6 +18,45 @@ enum MealType {
   DESSERT
 }
 
+// Discriminator for what a MealLog row actually represents. A coffee log
+// uses an entirely different detail UI (caffeine + serving + brew + milk)
+// and shows up in the dedicated "Brews" section on the profile instead of
+// the meals grid. Defaults to MEAL so existing rows behave as before.
+enum MealKind {
+  MEAL
+  COFFEE
+  // An alcoholic drink. Same row shape, different headline numbers: the
+  // detail UI leads with units of ethanol and calories rather than macros,
+  // and the Body advisories read `alcoholG` directly.
+  ALCOHOL
+}
+
+enum CoffeeBrewMethod {
+  ESPRESSO
+  FILTER
+  POUR_OVER
+  FRENCH_PRESS
+  MOKA
+  AEROPRESS
+  COLD_BREW
+  INSTANT
+  TURKISH
+  SOUTH_INDIAN_FILTER
+  OTHER
+}
+
+enum CoffeeMilk {
+  NONE
+  WHOLE
+  SKIM
+  OAT
+  ALMOND
+  SOY
+  COCONUT
+  BUFFALO
+  OTHER
+}
+
 enum CompetitionType {
   CALORIES
   PROTEIN
@@ -70,6 +109,10 @@ model User {
   dailyProteinG Float?
   dailyCarbsG   Float?
   dailyFatG     Float?
+  // Hydration target in ml. Null means "derive it from bodyweight" — see
+  // deriveWaterGoalMl(), so a user who never opens settings still gets a
+  // target that means something.
+  dailyWaterMl  Int?
 
   // Goal survey + AI-generated plan (optional).
   goalType        String?   // "lose" | "maintain" | "gain" | "recomp"
@@ -100,9 +143,53 @@ model User {
   createdComps  Competition[] @relation("creator")
   notifsReceived Notification[] @relation("recipientNotifs")
   notifsActed    Notification[] @relation("actorNotifs")
+  bloodPanels   BloodPanel[]
+  deviceTokens  DeviceToken[]
+  waterLogs     WaterLog[]
+
+  reportsFiled   Report[] @relation("reporter")
+  reportsAgainst Report[] @relation("reportedUser")
+  blocksMade     Block[]  @relation("blocker")
+  blocksAgainst  Block[]  @relation("blocked")
 
   @@index([username])
   @@index([city])
+}
+
+// ── Bloodwork ───────────────────────────────────────────────────────────
+// A BloodPanel is one uploaded report (PDF or photo), parsed by the labs
+// agent into individual markers. Markers are rows, not JSON, so trends per
+// marker ("LDL across four quarters") are a simple indexed query.
+
+model BloodPanel {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  takenAt    DateTime            // date the sample was taken (parsed from the report)
+  uploadedAt DateTime @default(now())
+  labName    String?             // e.g. "Dr Lal PathLabs"
+  fileName   String?
+  summary    String?             // physician-agent overview of the panel
+  markers    BloodMarker[]
+
+  @@index([userId, takenAt])
+}
+
+model BloodMarker {
+  id      String     @id @default(cuid())
+  panelId String
+  panel   BloodPanel @relation(fields: [panelId], references: [id], onDelete: Cascade)
+  key     String     // canonical slug: ldl, hdl, triglycerides, hba1c, hemoglobin…
+  label   String     // display name as printed on the report
+  value   Float
+  unit    String
+  refLow  Float?     // reference range printed on the report
+  refHigh Float?
+  status  String     // low | normal | high | critical
+  note    String?    // one-line physician-agent read on this marker
+
+  @@index([panelId])
+  @@index([key])
 }
 
 model Follow {
@@ -142,6 +229,38 @@ model MealLog {
   mainIngredients String[]
   aiConfidence    String?
 
+  // Coffee-specific fields. For kind=COFFEE rows: caffeineMg + servingMl
+  // are the headline numbers, macros (protein/carbs/fat) collapse to ~0,
+  // and the detail UI swaps to the brew-quiz layout. stickerUrl holds the
+  // background-removed cutout used on the profile Brews collage (generated
+  // client-side via Apple Vision / ML Kit on first save).
+  kind            MealKind  @default(MEAL)
+  caffeineMg      Int?
+  servingMl       Int?
+  brewMethod      CoffeeBrewMethod?
+  milkType        CoffeeMilk?
+  sizeLabel       String?   // "small / medium / large" or "8oz / 12oz / 16oz"
+  stickerUrl      String?   // PNG with alpha — coffee cutout for collage
+
+  // Alcohol-specific fields (kind=ALCOHOL). `servingMl` above carries the
+  // pour size. Ethanol is stored in grams because that's the only unit the
+  // health guidance is actually written in — UK units and US standard
+  // drinks are both derived from it at render time.
+  abvPct          Float?
+  alcoholG        Float?
+
+  // Restaurant / place data. When the user picks a place from the
+  // location autocomplete (Google Places), we store the full record so we
+  // can later filter dishes by restaurant, show "eaten at X" grouping,
+  // and dedupe reviews of the same dish across the same venue.
+  // `location` above stays as the display string ("Chai Point, Indiranagar")
+  // so all existing feed queries keep working.
+  placeId         String?   @db.VarChar(200)  // Google place_id
+  placeName       String?   @db.VarChar(200)
+  placeAddress    String?   @db.VarChar(300)
+  placeLat        Float?
+  placeLng        Float?
+
   userEdited      Boolean   @default(false)
 
   likeCount       Int       @default(0)
@@ -167,7 +286,6 @@ model MealLog {
   comments    MealComment[]
   saves       MealSave[]
   notifs      Notification[]
-  items       MealItem[]
 
   @@index([userId])
   @@index([createdAt(sort: Desc)])
@@ -175,6 +293,11 @@ model MealLog {
   @@index([userId, createdAt(sort: Desc)])
   @@index([isPublic, createdAt(sort: Desc)])
   @@index([sharedGroupId])
+  // Coffee section on profile filters by kind — cheap dedicated index.
+  @@index([userId, kind, createdAt(sort: Desc)])
+  // Restaurant filtering — "all logs from this place" and
+  // "all users who logged at this place" both hit this.
+  @@index([placeId])
 }
 
 model MealLike {
@@ -312,44 +435,50 @@ model Notification {
   @@index([recipientId, readAt])
 }
 
+// One row per install, not per user — someone with a phone and a tablet gets
+// two. `token` is unique so re-registering after a reinstall moves ownership
+// instead of fanning out duplicate pushes. APNs tells us when a token dies
+// (410 BadDeviceToken / Unregistered); the sender deletes those rows.
+model DeviceToken {
+  id         String   @id @default(cuid())
+  userId     String
+  token      String   @unique
+  platform   String   // "ios" | "android"
+  // iOS needs the APNs topic + which environment issued the token.
+  bundleId   String?
+  sandbox    Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ─── Hydration ──────────────────────────────────────────────────────────
+// One row per drink, not one running total per day. Individual entries are
+// what make hydration a real signal: timing matters (front-loaded vs. all at
+// 11pm), an entry can be undone without recomputing a total, and the
+// correlation engine can line drinks up against the rest of the stream.
+model WaterLog {
+  id        String   @id @default(cuid())
+  userId    String
+  amountMl  Int
+  // Separate from createdAt so backfilling "I drank this at lunch" stays
+  // possible without lying about when the row was written.
+  loggedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, loggedAt(sort: Desc)])
+}
+
 // ─── Food matching layer ────────────────────────────────────────────────
 // Vector columns are declared via raw SQL migration; Prisma can't
 // generate the `vector(1536)` type or the IVFFlat index. We expose
 // embedding as `Unsupported` so reads/writes work via raw SQL but the
 // rest of the row is type-safe.
-
-// Legacy Food table — retained only as the FK target for historical
-// MealItem.foodId values. New writes set foodId=null; no new lookups
-// touch this table. Safe to drop in a future migration once historical
-// rows are no longer needed.
-model Food {
-  id                Int      @id @default(autoincrement())
-  name              String
-  nameAliases       String[]
-  category          String?
-  subcategory       String?
-  source            String?
-  kind              String   @default("unknown")
-  caloriesPer100g   Float?
-  proteinPer100g    Float?
-  carbsPer100g      Float?
-  fatPer100g        Float?
-  fiberPer100g      Float?
-  sugarPer100g      Float?
-  sodiumPer100mg    Float?
-  defaultServingG   Float?
-  servingDescription String?
-  isVerified        Boolean  @default(false)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-
-  mealItems         MealItem[]
-  aliases           FoodAlias[]
-
-  @@index([category])
-  @@index([source])
-  @@index([kind])
-}
 
 // Composite/prepared-dish cache. Stores TOTAL macros for one standard
 // serving (not per-100g) because composite dishes have unstable per-100g
@@ -368,6 +497,11 @@ model Dish {
   carbsG              Float
   fatG                Float
   fiberG              Float?
+  // Micronutrients ride along with the cached dish so a cache hit is as
+  // complete as a fresh Gemini call. Without these, every cached log
+  // silently dropped sugar + sodium and the Body console had nothing to plot.
+  sugarG              Float?
+  sodiumMg            Float?
   ingredientsHint     String[]                        // ingredient breakdown from Gemini (for plausibility checks)
   source              String                          // 'gemini-confirmed-by-user' | 'gemini-edited-by-user' | 'admin-curated'
   confirmedCount      Int      @default(1)            // bumped each time a user saves without editing macros
@@ -382,45 +516,79 @@ model Dish {
   @@index([trusted])
 }
 
-model FoodAlias {
-  id              Int      @id @default(autoincrement())
-  alias           String   @unique
-  canonicalFoodId Int
-  correctionCount Int      @default(1)
-  confidence      Float    @default(1.0)
-  createdAt       DateTime @default(now())
-  lastSeen        DateTime @default(now())
 
-  food            Food     @relation(fields: [canonicalFoodId], references: [id], onDelete: Cascade)
+// ── Trust & safety ──────────────────────────────────────────────────────
+// Required by App Store Review Guideline 1.2 (user-generated content): a
+// way to report objectionable content, and a way to block abusive users.
+//
+// Reports intentionally do NOT hold foreign keys to MealLog / MealComment.
+// Moderation history has to outlive the content it describes — if we
+// cascaded, a user could erase the evidence by deleting the reported meal.
+// We store the id plus a text snapshot taken at report time instead.
 
-  @@index([canonicalFoodId])
+enum ReportTargetType {
+  USER
+  MEAL
+  COMMENT
 }
 
-// One row per identified food in a snap. Sits under MealLog so existing
-// totals + feeds stay untouched, but lets us track per-item matches.
-model MealItem {
-  id                  String   @id @default(cuid())
-  mealLogId           String
-  foodId              Int?
-  geminiIdentifiedName String
-  matchedFoodName     String?
-  similarityScore     Float?
-  matchWasAuto        Boolean  @default(false)
-  quantityG           Float
-  quantityDescription String?
-  caloriesKcal        Float
-  proteinG            Float
-  carbsG              Float
-  fatG                Float
-  fiberG              Float?
-  userConfirmed       Boolean  @default(false)
-  userCorrectedToId   Int?
-  createdAt           DateTime @default(now())
-
-  mealLog             MealLog  @relation(fields: [mealLogId], references: [id], onDelete: Cascade)
-  food                Food?    @relation(fields: [foodId],    references: [id], onDelete: SetNull)
-
-  @@index([mealLogId])
-  @@index([foodId])
+enum ReportReason {
+  SPAM
+  HARASSMENT
+  HATE
+  NUDITY
+  VIOLENCE
+  SELF_HARM
+  MISINFORMATION
+  IMPERSONATION
+  OTHER
 }
 
+enum ReportStatus {
+  PENDING
+  REVIEWING
+  ACTIONED
+  DISMISSED
+}
+
+model Report {
+  id         String           @id @default(cuid())
+  reporterId String
+  reporter   User             @relation("reporter", fields: [reporterId], references: [id], onDelete: Cascade)
+
+  targetType ReportTargetType
+  // Owner of the reported content (or the reported user themselves). Kept
+  // denormalized so moderation can count reports per account cheaply.
+  reportedUserId String
+  reportedUser   User         @relation("reportedUser", fields: [reportedUserId], references: [id], onDelete: Cascade)
+
+  mealId     String?          // set when targetType = MEAL or COMMENT
+  commentId  String?          // set when targetType = COMMENT
+  snapshot   String?          @db.VarChar(600)   // content as it read when reported
+
+  reason     ReportReason
+  note       String?          @db.VarChar(500)   // reporter's own words
+  status     ReportStatus     @default(PENDING)
+
+  createdAt  DateTime         @default(now())
+  reviewedAt DateTime?
+  resolution String?          @db.VarChar(500)
+
+  @@index([status, createdAt])
+  @@index([reportedUserId, status])
+  @@index([reporterId, createdAt])
+}
+
+model Block {
+  id        String   @id @default(cuid())
+  blockerId String
+  blockedId String
+  createdAt DateTime @default(now())
+
+  blocker   User     @relation("blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blocked   User     @relation("blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+
+  @@unique([blockerId, blockedId])
+  @@index([blockerId])
+  @@index([blockedId])
+}

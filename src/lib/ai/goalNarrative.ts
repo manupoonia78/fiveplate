@@ -1,5 +1,5 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
 import type { GoalSurvey, Baseline } from "@/lib/goals";
+import { getGenerativeModel, hasGenAICredentials } from "./genaiClient";
 import { withRetry } from "./retry";
 
 export type GoalNarrative = {
@@ -28,8 +28,7 @@ Hard rules — re-check before answering:
 - Tone: encouraging, no jargon, no hype. Short sentences.`;
 
 export async function generateNarrative(survey: GoalSurvey, baseline: Baseline): Promise<GoalNarrative> {
-  const key = process.env.GEMINI_API_KEY;
-  if (!key) return mock(survey, baseline);
+  if (!hasGenAICredentials()) return mock(survey, baseline);
 
   const dietLabel =
     survey.dietPreference ??
@@ -58,9 +57,8 @@ ${survey.mealsPerDay ? `- Per-meal protein hint: ~${Math.round(baseline.protein 
 `;
 
   try {
-    const genai = new GoogleGenerativeAI(key);
-    const model = genai.getGenerativeModel({
-      model: "gemini-2.5-flash",
+    const model = getGenerativeModel({
+      model: "gemini-3.5-flash",
       generationConfig: { responseMimeType: "application/json", temperature: 0.7 },
     });
     const result = await withRetry(

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["iad1"],
+  "functions": {
+    "src/app/api/meals/analyze/route.ts": {
+      "memory": 1024,
+      "maxDuration": 60
+    },
+    "src/app/api/meals/[id]/route.ts": {
+      "memory": 512
+    },
+    "src/app/api/feed/route.ts": {
+      "memory": 512
+    },
+    "src/app/api/auth/me/route.ts": {
+      "memory": 256
+    },
+    "src/app/api/auth/login/route.ts": {
+      "memory": 256
+    },
+    "src/app/api/auth/refresh/route.ts": {
+      "memory": 256
+    },
+    "src/app/api/upload/sign/route.ts": {
+      "memory": 256
+    },
+    "src/app/api/users/[username]/route.ts": {
+      "memory": 512
+    },
+    "src/app/api/users/me/insight/route.ts": {
+      "memory": 1024,
+      "maxDuration": 30
+    },
+    "src/app/api/goals/plan/route.ts": {
+      "memory": 1024,
+      "maxDuration": 30
+    },
+    "src/app/api/notifications/route.ts": {
+      "memory": 256
+    }
+  }
+}

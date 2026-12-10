@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
 import { safeRedis } from "@/lib/redis";
 import { generateDailyInsight, type DailyInsight, type InsightInput } from "@/lib/ai/dailyInsight";
+import { evaluateCorrelations } from "@/lib/insights/correlations";
 
 export const runtime = "nodejs";
 
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest) {
   since.setUTCHours(0, 0, 0, 0);
   since.setUTCDate(since.getUTCDate() - (WINDOW_DAYS - 1));
 
-  const [profile, meals] = await Promise.all([
+  const [profile, meals, panels] = await Promise.all([
     prisma.user.findUnique({
       where: { id: user.id },
       select: {
@@ -57,6 +58,12 @@ export async function GET(req: NextRequest) {
         caloriesKcal: true, proteinG: true, carbsG: true, fatG: true,
         fiberG: true, sugarG: true, sodiumMg: true,
       },
+    }),
+    prisma.bloodPanel.findMany({
+      where: { userId: user.id },
+      orderBy: { takenAt: "desc" },
+      take: 6,
+      include: { markers: true },
     }),
   ]);
 
@@ -138,6 +145,14 @@ export async function GET(req: NextRequest) {
     .sort(([, a], [, b]) => b - a).slice(0, 8)
     .map(([name, count]) => ({ name, count }));
 
+  // Join the intake window against panel history — findings sharpen the take.
+  const vegRatio = totalMeals > 0 ? vegMeals / totalMeals : 0;
+  const correlations = evaluateCorrelations({
+    intake: { days: WINDOW_DAYS, daily, daysLogged, vegRatio, avgPerLoggedDay },
+    panels: panels.map((p) => ({ takenAt: p.takenAt, markers: p.markers })),
+    profile: { goalType: profile.goalType, dailyProteinG: profile.dailyProteinG, isVeg: profile.isVeg ?? undefined },
+  });
+
   const input: InsightInput = {
     profile,
     window: {
@@ -146,10 +161,11 @@ export async function GET(req: NextRequest) {
       byMealType,
       topCuisines,
       topIngredients,
-      vegRatio: totalMeals > 0 ? vegMeals / totalMeals : 0,
+      vegRatio,
       daysLogged,
       avgPerLoggedDay,
     },
+    correlations: correlations.map((c) => ({ severity: c.severity, title: c.title, detail: c.detail })),
   };
 
   const insight = await generateDailyInsight(input);

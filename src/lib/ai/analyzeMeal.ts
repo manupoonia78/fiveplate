@@ -12,8 +12,8 @@
 //      prompt, and runs sanityClamp. The save endpoint upserts the result
 //      into the Dish cache so next time it's a hit.
 //
-// Output shape preserves the `items` array (single item) so the save
-// endpoint's existing per-item write-through keeps working.
+// The save endpoint reads `cacheSource` + `dishId` + `standardServingG` to
+// decide whether to upsert into the Dish cache.
 
 import { analyzeFood, type FoodAnalysis } from "./analyzeFood";
 import { identifyPortion } from "./identifyFoods";
@@ -22,30 +22,12 @@ import {
 } from "@/lib/food/dishLookup";
 import { embedOne } from "@/lib/food/embed";
 
-export type ItemSource = "dish-cache" | "gemini-dish" | "none";
-
-export type AnalyzedItem = {
-  geminiName: string;
-  displayName: string;
-  quantityG: number;
-  quantityDescription?: string;
-  identifyConfidence: number;
-  source: ItemSource;
-  dishId: number | null;
-  foodId: null;
-  standardServingG: number;
-  caloriesKcal: number;
-  proteinG: number;
-  carbsG: number;
-  fatG: number;
-  fiberG: number;
-};
-
 export type AnalyzedMeal = FoodAnalysis & {
-  items?: AnalyzedItem[];
   analyzer: "matcher" | "legacy";
-  hasGeminiFallback?: boolean;
-  needsConfirmation?: boolean;
+  // Cache provenance for the save endpoint's write-through path.
+  cacheSource?: "dish-cache" | "gemini-dish";
+  dishId?: number | null;
+  standardServingG?: number;
 };
 
 const ENABLED = () => process.env.FOOD_MATCHING_ENABLED === "true";
@@ -54,26 +36,38 @@ export async function analyzeMeal(
   imageBase64: string | null,
   mimeType = "image/jpeg",
   dishName?: string,
-  _opts: { userId?: string } = {},
+  portionHint?: string,
 ): Promise<AnalyzedMeal> {
   if (!ENABLED()) {
-    const legacy = await analyzeFood(imageBase64, mimeType, dishName);
+    const legacy = await analyzeFood(imageBase64, mimeType, dishName, portionHint);
     return { ...legacy, analyzer: "legacy" };
   }
 
   const text = (dishName ?? "").trim();
+  const portion = (portionHint ?? "").trim();
+
+  // A stated portion is the whole point of the manual flow — the cache only
+  // knows one standard serving, so honouring "2 parathas" means asking Gemini
+  // rather than scaling a cached row by a guess.
+  if (portion) {
+    return await fallbackToLegacy(imageBase64, mimeType, text, portion);
+  }
 
   try {
     if (text) {
       const hit = await resolveFromCache(text);
-      if (hit) {
-        return await buildFromCacheHit(hit, text, imageBase64, mimeType);
+      // A cache row written before the micro columns existed can't answer for
+      // sugar/sodium, and every log is supposed to carry a full nutrient
+      // profile. Treat those rows as a miss: Gemini fills the gap and the
+      // save endpoint's write-through backfills the cache for the next user.
+      if (hit && hit.sugarG != null && hit.sodiumMg != null) {
+        return await buildFromCacheHit(hit, imageBase64, mimeType);
       }
     }
     return await fallbackToLegacy(imageBase64, mimeType, text);
   } catch (e) {
     console.warn("[analyzeMeal] matcher path failed, using legacy", e);
-    const legacy = await analyzeFood(imageBase64, mimeType, dishName);
+    const legacy = await analyzeFood(imageBase64, mimeType, dishName, portionHint);
     return { ...legacy, analyzer: "legacy" };
   }
 }
@@ -84,12 +78,11 @@ async function resolveFromCache(text: string): Promise<DishHit | null> {
   const norm = normalizeName(text);
   if (!norm) return null;
   const vec = await embedOne(norm);
-  return await lookupDishVector(vec);
+  return await lookupDishVector(vec, norm);
 }
 
 async function buildFromCacheHit(
   hit: DishHit,
-  rawQuery: string,
   imageBase64: string | null,
   mimeType: string,
 ): Promise<AnalyzedMeal> {
@@ -102,37 +95,26 @@ async function buildFromCacheHit(
     : hit.standardServingG;
   const factor = portionG / hit.standardServingG;
 
-  const item: AnalyzedItem = {
-    geminiName: rawQuery,
-    displayName: hit.displayName,
-    quantityG: portionG,
-    quantityDescription: portion?.quantity_description ?? hit.servingLabel ?? undefined,
-    identifyConfidence: portion?.confidence ?? hit.similarity,
-    source: "dish-cache",
-    dishId: hit.dishId,
-    foodId: null,
-    standardServingG: hit.standardServingG,
-    caloriesKcal: round1(hit.kcalPerServing * factor),
-    proteinG: round1(hit.proteinG * factor),
-    carbsG: round1(hit.carbsG * factor),
-    fatG: round1(hit.fatG * factor),
-    fiberG: round1((hit.fiberG ?? 0) * factor),
-  };
-
   return {
     meal_name: hit.displayName,
+    cuisine: undefined,
     serving_size_g: portionG,
-    calories_kcal: Math.round(item.caloriesKcal),
-    protein_g: Math.round(item.proteinG),
-    carbs_g: Math.round(item.carbsG),
-    fat_g: Math.round(item.fatG),
-    fiber_g: Math.round(item.fiberG),
+    calories_kcal: Math.round(hit.kcalPerServing * factor),
+    protein_g: Math.round(hit.proteinG * factor),
+    carbs_g: Math.round(hit.carbsG * factor),
+    fat_g: Math.round(hit.fatG * factor),
+    fiber_g: Math.round((hit.fiberG ?? 0) * factor),
+    // Micros scale with the portion like everything else. A cached dish that
+    // predates the micro columns returns undefined rather than 0 — the caller
+    // stores null, so "we don't know" stays distinguishable from "none".
+    sugar_g:   hit.sugarG   == null ? undefined : Math.round(hit.sugarG * factor),
+    sodium_mg: hit.sodiumMg == null ? undefined : Math.round(hit.sodiumMg * factor),
     main_ingredients: [hit.displayName],
     confidence: "high",
     analyzer: "matcher",
-    items: [item],
-    hasGeminiFallback: false,
-    needsConfirmation: false,
+    cacheSource: "dish-cache",
+    dishId: hit.dishId,
+    standardServingG: hit.standardServingG,
   };
 }
 
@@ -140,39 +122,17 @@ async function fallbackToLegacy(
   imageBase64: string | null,
   mimeType: string,
   text: string,
+  portionHint?: string,
 ): Promise<AnalyzedMeal> {
-  const legacy = await analyzeFood(imageBase64, mimeType, text || undefined);
+  const legacy = await analyzeFood(imageBase64, mimeType, text || undefined, portionHint);
   if (legacy.error === "not_food") {
     return { ...legacy, analyzer: "matcher" };
   }
-
-  // Build a single-item summary so the save endpoint can write the result
-  // into the Dish cache (source='gemini-dish' triggers upsertDish there).
-  const grams = legacy.serving_size_g ?? 0;
-  const item: AnalyzedItem = {
-    geminiName: text || legacy.meal_name,
-    displayName: legacy.meal_name,
-    quantityG: grams,
-    quantityDescription: undefined,
-    identifyConfidence: legacy.confidence === "high" ? 0.9 : legacy.confidence === "low" ? 0.5 : 0.7,
-    source: "gemini-dish",
-    dishId: null,
-    foodId: null,
-    standardServingG: grams > 0 ? grams : 200,
-    caloriesKcal: legacy.calories_kcal,
-    proteinG: legacy.protein_g,
-    carbsG: legacy.carbs_g,
-    fatG: legacy.fat_g,
-    fiberG: legacy.fiber_g ?? 0,
-  };
-
   return {
     ...legacy,
     analyzer: "matcher",
-    items: [item],
-    hasGeminiFallback: true,
-    needsConfirmation: false,
+    cacheSource: "gemini-dish",
+    dishId: null,
+    standardServingG: legacy.serving_size_g && legacy.serving_size_g > 0 ? legacy.serving_size_g : 200,
   };
 }
-
-function round1(n: number) { return Math.round(n * 10) / 10; }

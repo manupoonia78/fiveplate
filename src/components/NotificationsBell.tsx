@@ -80,7 +80,7 @@ export function NotificationsBell() {
       <button
         onClick={toggle}
         aria-label="Notifications"
-        className="relative w-9 h-9 rounded-full bg-white border border-line shadow-soft grid place-items-center hover:bg-bg active:scale-95 transition"
+        className="relative w-9 h-9 rounded-full bg-surface border border-line shadow-soft grid place-items-center hover:bg-bg active:scale-95 transition"
       >
         <Bell className="w-4 h-4 text-ink"/>
         {unread > 0 && (
@@ -92,7 +92,7 @@ export function NotificationsBell() {
 
       {open && (
         <div
-          className="absolute right-0 top-11 z-30 w-[min(92vw,360px)] bg-white border border-line rounded-2xl shadow-soft overflow-hidden animate-[notifFade_180ms_ease-out]"
+          className="absolute right-0 top-11 z-30 w-[min(92vw,360px)] bg-surface border border-line rounded-2xl shadow-soft overflow-hidden animate-[notifFade_180ms_ease-out]"
           role="dialog"
           aria-label="Notifications"
         >

@@ -35,28 +35,41 @@ const Body = z.object({
   mainIngredients: z.array(z.string()).optional().default([]),
   aiConfidence: z.string().optional().nullable(),
 
-  // Per-item breakdown from the food-matching analyzer. Optional — legacy
-  // analysis path doesn't produce it. When present, persisted under the
-  // creator's MealLog only (sharers' rows stay item-free).
-  items: z.array(z.object({
-    geminiName: z.string(),
-    displayName: z.string().optional(),
-    quantityG: z.number().nonnegative(),
-    quantityDescription: z.string().optional().nullable(),
-    matchedFoodName: z.string().nullable().optional(),
-    similarity: z.number().nullable().optional(),
-    autoConfirmed: z.boolean().optional().default(true),
-    caloriesKcal: z.number().nonnegative(),
-    proteinG: z.number().nonnegative(),
-    carbsG: z.number().nonnegative(),
-    fatG: z.number().nonnegative(),
-    fiberG: z.number().nonnegative().optional().default(0),
-    // Per-item dish-cache provenance. Echoed back from analyze so we know
-    // whether to upsert into Dish on save.
-    source: z.enum(["dish-cache", "gemini-dish", "none"]).optional(),
-    dishId: z.number().int().nullable().optional(),
-    standardServingG: z.number().positive().optional(),
-  })).optional(),
+  // Cache provenance from analyzeMeal — drives the Dish cache write-through.
+  cacheSource: z.enum(["dish-cache", "gemini-dish"]).optional(),
+  cachedDishId: z.number().int().nullable().optional(),
+  standardServingG: z.number().positive().optional(),
+
+  // Coffee-specific fields. Only meaningful when kind=COFFEE. The client
+  // collects brew/milk via the post-log "barista quiz" so these are all
+  // optional on first save and can be patched later via PATCH /api/meals/[id].
+  kind: z.enum(["MEAL", "COFFEE", "ALCOHOL"]).optional().default("MEAL"),
+  caffeineMg: z.number().int().min(0).max(500).optional().nullable(),
+  servingMl:  z.number().int().min(20).max(1000).optional().nullable(),
+  brewMethod: z.enum([
+    "ESPRESSO","FILTER","POUR_OVER","FRENCH_PRESS","MOKA","AEROPRESS",
+    "COLD_BREW","INSTANT","TURKISH","SOUTH_INDIAN_FILTER","OTHER",
+  ]).optional().nullable(),
+  milkType: z.enum([
+    "NONE","WHOLE","SKIM","OAT","ALMOND","SOY","COCONUT","BUFFALO","OTHER",
+  ]).optional().nullable(),
+  sizeLabel:  z.string().max(20).optional().nullable(),
+  stickerUrl: z.string().url().optional().nullable(),
+
+  // Alcohol-specific (kind=ALCOHOL). Ethanol is stored in grams; the client
+  // renders units/standard drinks from it. `servingMl` above is the pour.
+  abvPct:   z.number().min(0).max(60).optional().nullable(),
+  alcoholG: z.number().min(0).max(200).optional().nullable(),
+
+  // Restaurant / place data — captured when the user picks from the
+  // location autocomplete. `location` (above) stays as the display string
+  // so we don't break existing feed queries; these are the structured
+  // fields we can filter/aggregate on.
+  placeId:      z.string().max(200).optional().nullable(),
+  placeName:    z.string().max(200).optional().nullable(),
+  placeAddress: z.string().max(300).optional().nullable(),
+  placeLat:     z.number().optional().nullable(),
+  placeLng:     z.number().optional().nullable(),
 });
 
 export async function POST(req: NextRequest) {
@@ -114,6 +127,29 @@ export async function POST(req: NextRequest) {
     isVegetarian: body.isVegetarian ?? null,
     mainIngredients: body.mainIngredients ?? [],
     aiConfidence: body.aiConfidence || null,
+
+    // Coffee fields. Default everything to null for meal logs so the row
+    // shape is uniform; the Brews query filters by kind=COFFEE.
+    kind: body.kind ?? "MEAL",
+    caffeineMg: body.kind === "COFFEE" ? (body.caffeineMg ?? null) : null,
+    // Serving volume belongs to both drink kinds — a pint and a flat white
+    // are both "how much liquid".
+    servingMl:  body.kind === "COFFEE" || body.kind === "ALCOHOL"
+      ? (body.servingMl ?? null) : null,
+    brewMethod: body.kind === "COFFEE" ? (body.brewMethod ?? null) : null,
+    milkType:   body.kind === "COFFEE" ? (body.milkType   ?? null) : null,
+    sizeLabel:  body.kind === "COFFEE" || body.kind === "ALCOHOL"
+      ? (body.sizeLabel ?? null) : null,
+    stickerUrl: body.kind === "COFFEE" ? (body.stickerUrl ?? null) : null,
+
+    abvPct:   body.kind === "ALCOHOL" ? (body.abvPct   ?? null) : null,
+    alcoholG: body.kind === "ALCOHOL" ? (splitOpt(body.alcoholG ?? null)) : null,
+
+    placeId:      body.placeId      ?? null,
+    placeName:    body.placeName    ?? null,
+    placeAddress: body.placeAddress ?? null,
+    placeLat:     body.placeLat     ?? null,
+    placeLng:     body.placeLng     ?? null,
   };
 
   // The creator's row carries the competition tag (if any). Friends'
@@ -138,64 +174,42 @@ export async function POST(req: NextRequest) {
   // Invalidate public feed cache.
   if (isPublic) await safeRedis(async (r) => r.del("feed:public:p1"), 0);
 
+  // Write-through to Dish cache. Cache hits bump confirmedCount, edits blend
+  // via weighted average. Driven by cacheSource from analyzeMeal — covers
+  // both the cache-hit and Gemini-fallback paths. Skipped for coffees:
+  // Dish cache stores per-100g food nutrition, not per-cup drinks.
+  // Dish cache stores per-100g food nutrition — neither drink kind belongs.
+  if (body.cacheSource && body.kind === "MEAL") {
+    const userEdited = body.userEdited ?? false;
+    const source = userEdited ? "gemini-edited-by-user" : "gemini-confirmed-by-user";
+    // body macros are full-plate (not yet split). servingG is the canonical
+    // standard serving — for cache hits, the row's existing standardServingG;
+    // for Gemini fallback, analyzeFood's serving_size_g.
+    const servingG = body.standardServingG ?? body.servingSizeG ?? 200;
+    upsertDish({
+      query: body.mealName,
+      displayName: body.mealName,
+      servingG,
+      servingLabel: null,
+      kcalPerServing: body.caloriesKcal,
+      proteinG: body.proteinG,
+      carbsG: body.carbsG,
+      fatG: body.fatG,
+      fiberG: body.fiberG ?? null,
+      sugarG: body.sugarG ?? null,
+      sodiumMg: body.sodiumMg ?? null,
+      cuisine: body.cuisine ?? null,
+      source,
+      edited: userEdited,
+    }).catch((e) => console.warn("[meals.POST] dish upsert failed", e));
+  }
+
   // Return the creator's row so the existing client flow (redirect to feed)
   // still works.
   const meal = await prisma.mealLog.findFirst({
     where: { userId: user.id, ...(sharedGroupId ? { sharedGroupId } : { sharedGroupId: null }) },
     orderBy: { createdAt: "desc" },
   });
-
-  // Persist per-item breakdown under the creator's MealLog. Item macros
-  // are NOT split across sharers — they describe the original full plate.
-  if (meal && body.items?.length) {
-    await prisma.mealItem.createMany({
-      data: body.items.map((it) => ({
-        mealLogId: meal.id,
-        foodId: null,
-        geminiIdentifiedName: it.geminiName,
-        matchedFoodName: it.matchedFoodName ?? it.displayName ?? null,
-        similarityScore: it.similarity ?? null,
-        matchWasAuto: it.autoConfirmed,
-        quantityG: it.quantityG,
-        quantityDescription: it.quantityDescription ?? null,
-        caloriesKcal: it.caloriesKcal,
-        proteinG: it.proteinG,
-        carbsG: it.carbsG,
-        fatG: it.fatG,
-        fiberG: it.fiberG ?? 0,
-        userConfirmed: it.autoConfirmed,
-      })),
-    });
-
-    // Write-through to Dish cache. Cache hits bump confirmedCount, misses
-    // insert a new row, edits overwrite + bump editedCount.
-    const userEdited = body.userEdited ?? false;
-    const cacheSource = userEdited ? "gemini-edited-by-user" : "gemini-confirmed-by-user";
-    Promise.all(
-      body.items
-        .filter((it) => it.source === "dish-cache" || it.source === "gemini-dish")
-        .map((it) => {
-          const servingG = it.standardServingG ?? it.quantityG ?? 100;
-          // Reverse the portion scale to recover per-serving macros from the
-          // saved per-portion macros: per-portion / portion * standardServing.
-          const factor = it.quantityG > 0 ? servingG / it.quantityG : 1;
-          return upsertDish({
-            query: it.displayName ?? it.geminiName,
-            displayName: it.displayName ?? it.geminiName,
-            servingG,
-            servingLabel: it.quantityDescription ?? null,
-            kcalPerServing: it.caloriesKcal * factor,
-            proteinG: it.proteinG * factor,
-            carbsG: it.carbsG * factor,
-            fatG: it.fatG * factor,
-            fiberG: (it.fiberG ?? 0) * factor,
-            cuisine: body.cuisine ?? null,
-            source: cacheSource,
-            edited: userEdited,
-          }).catch((e) => console.warn("[meals.POST] dish upsert failed", e));
-        }),
-    ).catch(() => {});
-  }
 
   return NextResponse.json({ meal, sharedCount: sharerIds.length });
 }

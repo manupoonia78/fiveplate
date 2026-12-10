@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "prisma generate && prisma migrate deploy && next build",
     "start": "next start",
     "lint": "next lint",
     "db:push": "prisma db push",
@@ -12,16 +12,20 @@
     "db:migrate:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.ts",
+    "seed:dishes": "tsx scripts/seed-curated-dishes.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1041.0",
+    "@aws-sdk/s3-request-presigner": "^3.1045.0",
+    "@google-cloud/vertexai": "^1.12.0",
     "@google/generative-ai": "^0.21.0",
     "@prisma/client": "^5.22.0",
     "bcryptjs": "^2.4.3",
     "browser-image-compression": "^2.0.2",
     "clsx": "^2.1.1",
     "date-fns": "^3.6.0",
+    "heic2any": "^0.0.4",
     "ioredis": "^5.4.1",
     "jose": "^5.9.6",
     "lucide-react": "^0.460.0",
@@ -44,5 +48,6 @@
     "tailwindcss": "^3.4.14",
     "tsx": "^4.21.0",
     "typescript": "^5.6.3"
-  }
+  },
+  "license": "MIT"
 }

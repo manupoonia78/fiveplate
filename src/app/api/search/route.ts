@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getCurrentUser } from "@/lib/auth";
+import { hiddenUserIds } from "@/lib/moderation";
 
 export async function GET(req: NextRequest) {
   const url = new URL(req.url);
   const q = (url.searchParams.get("q") || "").trim();
   if (q.length < 2) return NextResponse.json({ q, dishes: [], people: [], places: [] });
   const me = await getCurrentUser();
+  // Blocked accounts must not be findable by search either.
+  const hidden = await hiddenUserIds(me?.id);
 
   const like = `%${q}%`;
 
@@ -28,6 +31,7 @@ export async function GET(req: NextRequest) {
           { username: { contains: q, mode: "insensitive" } },
           { displayName: { contains: q, mode: "insensitive" } },
         ],
+        ...(hidden.length ? { id: { notIn: hidden } } : {}),
       },
       orderBy: [{ totalMeals: "desc" }, { lastLogDate: { sort: "desc", nulls: "last" } }],
       take: 12,

@@ -30,8 +30,8 @@ const TYPE_LABEL: Record<string, string> = {
 };
 
 const TYPE_COLOR: Record<string, string> = {
-  CALORIES: "#BA7517", PROTEIN: "#0F6E56", CARBS: "#BA7517",
-  FAT: "#993C1D", MEAL_COUNT: "#1C1C1A", CUSTOM_METRIC: "#6B6A65",
+  CALORIES: "rgb(var(--amber))", PROTEIN: "rgb(var(--forest))", CARBS: "rgb(var(--terra))",
+  FAT: "rgb(var(--plum))", MEAL_COUNT: "rgb(var(--ink))", CUSTOM_METRIC: "rgb(var(--ink-muted))",
 };
 
 export default function CompetitionsPage() {
@@ -73,7 +73,7 @@ export default function CompetitionsPage() {
       {joinedActive.length > 0 && tab === "ACTIVE" && (
         <section className="mb-4">
           <div className="flex items-center gap-1.5 mb-2 px-1">
-            <Sparkles className="w-3.5 h-3.5 text-amber"/>
+            <Sparkles className="w-3.5 h-3.5 text-pulse"/>
             <h2 className="text-xs font-bold uppercase tracking-wider text-ink-muted">Your active</h2>
             <span className="pill-amber text-[10px]">{joinedActive.length}</span>
           </div>
@@ -84,7 +84,7 @@ export default function CompetitionsPage() {
       )}
 
       {/* Tabs with counts */}
-      <div className="grid grid-cols-3 gap-1 bg-white border border-line rounded-2xl p-1 mb-4">
+      <div className="grid grid-cols-3 gap-1 bg-surface border border-line rounded-2xl p-1 mb-4">
         <TabBtn active={tab === "ACTIVE"} onClick={() => setTab("ACTIVE")} label="Active" count={active.length}/>
         <TabBtn active={tab === "JOINED"} onClick={() => setTab("JOINED")} label="Joined" count={joinedActive.length}/>
         <TabBtn active={tab === "ENDED"} onClick={() => setTab("ENDED")} label="Ended"  count={ended.length}/>
@@ -113,7 +113,7 @@ function TabBtn({ active, onClick, label, count }: { active: boolean; onClick: (
     <button onClick={onClick}
       className={cn(
         "flex flex-col items-center justify-center py-2 rounded-xl transition",
-        active ? "bg-ink text-white" : "text-ink-muted hover:text-ink"
+        active ? "bg-ink text-bg" : "text-ink-muted hover:text-ink"
       )}>
       <span className="text-[10px] uppercase tracking-wider font-semibold opacity-70">{label}</span>
       <span className="font-bold text-sm leading-none mt-0.5">{count}</span>
@@ -126,15 +126,15 @@ function ActiveCardCompact({ c }: { c: Comp }) {
   const ending = ms < 24 * 60 * 60 * 1000;
   return (
     <Link href={`/competitions/${c.id}`}
-      className="snap-start shrink-0 w-64 bg-ink text-white rounded-2xl shadow-md overflow-hidden relative">
+      className="snap-start shrink-0 w-64 bg-ink text-bg rounded-2xl shadow-md overflow-hidden relative">
       <div className="absolute inset-0 opacity-25" style={{
         background: c.imageUrl
           ? `url(${c.imageUrl}) center/cover`
-          : `linear-gradient(135deg, ${TYPE_COLOR[c.type]} 0%, #993C1D 100%)`,
+          : `linear-gradient(135deg, ${TYPE_COLOR[c.type]} 0%, rgb(var(--terra)) 100%)`,
       }}/>
       <div className="relative p-4">
         <div className="flex items-center gap-1.5 mb-1.5">
-          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber text-ink">
+          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-pulse text-white">
             {TYPE_LABEL[c.type] ?? c.type}
           </span>
           {ending && <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-500 text-white animate-pulse">Ending soon</span>}
@@ -165,7 +165,7 @@ function CompetitionCard({ c }: { c: Comp }) {
 
   return (
     <Link href={`/competitions/${c.id}`}
-      className="block bg-white rounded-2xl border border-line shadow-soft overflow-hidden active:scale-[0.99] transition hover:shadow-md">
+      className="block bg-surface rounded-2xl border border-line shadow-soft overflow-hidden active:scale-[0.99] transition hover:shadow-md">
       <div className="flex">
         <div className="w-28 h-28 shrink-0 relative overflow-hidden">
           {c.imageUrl ? (
@@ -218,7 +218,7 @@ function CompetitionCard({ c }: { c: Comp }) {
           <div className="h-full transition-[width]"
             style={{
               width: `${pct}%`,
-              background: ended ? "#9B9991" : TYPE_COLOR[c.type],
+              background: ended ? "rgb(var(--ink-faint))" : TYPE_COLOR[c.type],
             }}/>
         </div>
       )}
@@ -229,8 +229,8 @@ function CompetitionCard({ c }: { c: Comp }) {
 function EmptyState({ tab, hasActive }: { tab: Tab; hasActive: boolean }) {
   if (tab === "JOINED") {
     return (
-      <div className="bg-white rounded-2xl border border-line p-8 text-center">
-        <div className="w-14 h-14 mx-auto rounded-2xl bg-amber-light text-amber grid place-items-center mb-3">
+      <div className="bg-surface rounded-2xl border border-line p-8 text-center">
+        <div className="w-14 h-14 mx-auto rounded-2xl bg-pulse-light text-pulse grid place-items-center mb-3">
           <Trophy className="w-7 h-7"/>
         </div>
         <div className="font-display text-lg font-bold mb-1">Not in a competition yet</div>
@@ -243,7 +243,7 @@ function EmptyState({ tab, hasActive }: { tab: Tab; hasActive: boolean }) {
   }
   if (tab === "ENDED") {
     return (
-      <div className="bg-white rounded-2xl border border-line p-8 text-center">
+      <div className="bg-surface rounded-2xl border border-line p-8 text-center">
         <div className="w-14 h-14 mx-auto rounded-2xl bg-bg text-ink-muted grid place-items-center mb-3">
           <Trophy className="w-7 h-7"/>
         </div>
@@ -252,7 +252,7 @@ function EmptyState({ tab, hasActive }: { tab: Tab; hasActive: boolean }) {
     );
   }
   return (
-    <div className="bg-white rounded-2xl border border-line p-8 text-center">
+    <div className="bg-surface rounded-2xl border border-line p-8 text-center">
       <div className="text-4xl mb-2">🏆</div>
       <div className="font-display text-lg font-bold mb-1">No active competitions</div>
       <p className="text-sm text-ink-muted mb-4">Be the first to start one.</p>

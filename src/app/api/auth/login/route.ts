@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { verifyPassword, createSession } from "@/lib/auth";
+import { verifyPassword, createSession, issueTokens } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
 
 const Body = z.object({
@@ -27,10 +27,15 @@ export async function POST(req: NextRequest) {
   if (!ok) return NextResponse.json({ error: "invalid_credentials" }, { status: 401 });
 
   await createSession(user.id);
+  const tokens = await issueTokens(user.id);
   return NextResponse.json({
     user: {
       id: user.id, username: user.username, email: user.email,
       displayName: user.displayName, avatarUrl: user.avatarUrl,
     },
+    access: tokens.access,
+    refresh: tokens.refresh,
+    accessTtl: tokens.accessTtl,
+    refreshTtl: tokens.refreshTtl,
   });
 }

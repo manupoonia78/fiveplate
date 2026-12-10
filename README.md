@@ -1,182 +1,214 @@
+<div align="center">
+
 # fiveplate
 
-**Snap. Analyze. Share. Compete.** — AI-powered meal logging meets social competition.
+**A live feed of your body.**
 
-A complete Next.js 14 app: landing page, auth (sign up / sign in), AI meal analysis (Gemini 2.5 Flash), social feed, follows, likes, comments, saves, streaks, points, leaderboards, and city-wide competitions. Postgres via Prisma, Redis for sessions / rate-limiting / feed cache, Tailwind UI.
+Snap a meal. Upload a blood panel. fiveplate joins what you eat to what your labs say,<br/>
+and flags patterns before they turn into problems.
 
----
+[![Next.js 14](https://img.shields.io/badge/Next.js-14-black?logo=next.js)](https://nextjs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Prisma](https://img.shields.io/badge/Prisma-Postgres-2D3748?logo=prisma)](https://www.prisma.io)
+[![Gemini](https://img.shields.io/badge/AI-Gemini-8E75B2?logo=googlegemini&logoColor=white)](https://ai.google.dev)
+[![License: MIT](https://img.shields.io/badge/License-MIT-34D399.svg)](LICENSE)
 
-## Quick start
+[**Live app → fiveplate.com**](https://fiveplate.com)
 
-```bash
-# 1. Install deps
-npm install
-
-# 2. Start Postgres + Redis (Docker)
-docker compose up -d
-
-# 3. Configure env
-cp .env.example .env
-# (optionally add GEMINI_API_KEY for real food analysis — otherwise app uses a mock)
-
-# 4. Push schema to DB
-npm run db:push
-
-# 5. Run dev server
-npm run dev
-```
-
-Open <http://localhost:3000>.
-
-> **No Gemini key?** The app still works — `analyzeFood` returns a plausible mock plate so the full flow is demoable.
+</div>
 
 ---
 
-## Stack
+## What it is
 
-| Concern        | Choice                                           |
-| -------------- | ------------------------------------------------ |
-| Framework      | Next.js 14 (App Router, server components)       |
-| DB             | Postgres + Prisma                                |
-| Cache / queue  | Redis (ioredis) — sessions, rate-limit, feed cache |
-| Auth           | bcrypt + JWT (jose) in httpOnly cookie, sessions tracked in Redis. Google Sign-In via OAuth 2.0. |
-| AI             | Gemini 2.5 Flash (`@google/generative-ai`) with mock fallback |
-| Styling        | Tailwind CSS                                     |
-| Image storage  | Local `/public/uploads` (swap for S3/Supabase Storage in prod) |
+Most food trackers stop at "you ate 2,140 kcal." fiveplate treats the meal log as the data-entry surface for something more useful: a **Body** console where intake, hydration and blood work feed one model.
+
+- 📸 **Log by photo, text, or a quick coffee tap.** Gemini identifies the dish, estimates the serving, and returns calories, macros, fiber, sugar, sodium and micros.
+- 🩸 **Upload a blood report** (PDF or photo). It's parsed into structured biomarkers with reference ranges and trends over time.
+- 🧠 **A rule-based correlation engine** joins your last 7 days of intake against your panel history. For example, *fiber is low and LDL is rising*, or *sugar intake is high and HbA1c is creeping up*.
+- 🎯 **Body Score**, a single 0–100 number with five transparent components you can read.
+- 👥 **A social layer** (feed, follows, likes, comments, streaks, leaderboards, competitions) so logging doesn't feel like homework.
+
+It's a complete, production-deployed full-stack app (web + a JSON API used by a Flutter mobile client). You can run it yourself, fork it, or borrow any piece.
+
+> ⚕️ **Not medical advice.** fiveplate surfaces patterns in your own data. It is not a diagnostic tool and doesn't replace a doctor.
 
 ---
 
 ## Features
 
-### Personal logging
-- 3-step flow: snap → AI analyze → confirm/edit → post
-- Gemini 2.5 Flash extracts calories, protein, carbs, fat, fiber, sugar, sodium, ingredients
-- Daily rate-limit: 20 analyses/user/day (per spec §9)
-- Client-side image compression before upload
-- Streaks (current + longest), GitHub-style 12-week heatmap
+### Logging
+- **Photo → analysis → confirm → post.** Auto-classification decides whether a capture is a meal, a coffee or a drink. Dedicated analyzers handle each.
+- **Text logging** ("2 rotis, dal, a bowl of curd").
+- **Coffee** and **alcohol** logs with their own flows.
+- **Dish cache**: a vector-matched (`gemini-embedding-001`) cache of known dishes, seeded with ~200 hand-checked entries, so common dishes resolve instantly and consistently.
+- **Restaurant picker** via Google Places (optional).
+- **Water tracking**, streaks (current and longest), and a 12-week heatmap.
+- Client-side image compression (HEIC supported) before upload.
+
+### Body: the predictive layer
+- `/body` console: a figure with biomarker nodes (caffeine, sodium, protein, energy, fiber, bloodwork), each with a plain-language explanation.
+- **Blood panels**: upload, parse, review, and track markers across panels.
+- **Correlation engine v1**: hand-written, inspectable rules (fiber↔LDL, sugar↔HbA1c, carbs↔triglycerides, sustained sodium, protein adherence, hemoglobin↔iron, vitamin D, and "wins" when things improve). No black box.
+- **Body Score**: five equally weighted components (fiber consistency, protein adherence, hydration, lipid panel, logging consistency). The weights are explicit in [`bodyScore.ts`](src/lib/insights/bodyScore.ts).
+- **Daily AI insight**: a blunt, correlation-aware read on your week.
+- **Goal planning**: a survey turned into calorie and macro targets with a written rationale.
 
 ### Social
-- Public feed with pagination + 30s Redis cache on the public first page
-- Filter: All / Following / Competitions
-- Like, comment, save (bookmark)
-- Follow / unfollow other users
+- Public and Following feeds (cursor pagination, 30s Redis cache on the public first page).
+- Likes, comments, saves, follows, notifications (in-app plus optional APNs push).
+- Explore by dish or by place.
+- **Competitions**: calories, protein, carbs, fat, meal count or a custom metric. Scoped public, city, friends or invite-only, with live leaderboards.
+- **Points**: log a meal +10, get a like +2, get a comment +3, join a competition +5, 7-day streak +25, 30-day streak +100. Tracked weekly and all-time.
+- Safety: report and block, plus content moderation.
 
-### Competitions
-- Types: CALORIES, PROTEIN, CARBS, FAT, MEAL_COUNT, CUSTOM_METRIC
-- Scopes: PUBLIC / CITY / FRIENDS / INVITED
-- Tag a meal to a competition → score auto-recomputes
-- Live leaderboard (Postgres + Redis sorted set mirror)
+### Auth
+- Email + password (bcrypt), JWT sessions (`jose`) tracked in Redis for instant revocation.
+- Google Sign-In (web OAuth and native ID tokens), Sign in with Apple.
+- Cookie sessions for web; bearer tokens and `/auth/refresh` for mobile.
 
-### Gamification (per spec §6)
-| Action            | Points |
-| ----------------- | ------ |
-| Log meal          | +10    |
-| Get like          | +2     |
-| Get comment       | +3     |
-| Join competition  | +5     |
-| 7-day streak      | +25    |
-| 30-day streak     | +100   |
+---
 
-Points are tracked per-week (resets weekly) and all-time. Both reflected on the leaderboard.
+## Stack
+
+| Concern       | Choice |
+| ------------- | ------ |
+| Framework     | Next.js 14 (App Router, server components), React 18, TypeScript |
+| Database      | Postgres + Prisma (18 models, versioned migrations) |
+| Cache         | Redis (`ioredis`): sessions, rate limits, feed cache, leaderboards |
+| AI            | Gemini (`gemini-3.5-flash`) via AI Studio **or** Vertex AI. Built-in mock fallback when no key is set |
+| Images        | Cloudflare R2 (S3 API, presigned uploads), local disk fallback in dev |
+| Push          | APNs direct (no Firebase) |
+| Validation    | Zod |
+| Styling       | Tailwind CSS. "Clinical luminescence" design system (Space Grotesk + IBM Plex Mono, dark and light themes) |
+| Hosting       | Vercel |
+
+---
+
+## Quick start
+
+**You need** Node 20+, Docker (for Postgres + Redis), and optionally a [Gemini API key](https://aistudio.google.com/apikey).
+
+```bash
+git clone https://github.com/manupoonia78/fiveplate.git
+cd fiveplate
+npm install
+
+# Postgres 16 + Redis 7
+docker compose up -d
+
+# Environment. The defaults work against the docker-compose services
+cp .env.example .env
+
+# Create the schema and (optionally) seed data
+npx prisma migrate deploy
+npm run db:seed            # sample data
+npm run seed:dishes        # curated dish cache (needs a Gemini key for embeddings)
+
+npm run dev
+```
+
+Open <http://localhost:3000>.
+
+> **No Gemini key?** Everything still runs. Food analysis, blood-report parsing and goal narratives return realistic mock results, so you can click through every flow end to end.
+
+---
+
+## Configuration
+
+Every variable is documented inline in [`.env.example`](.env.example). In short:
+
+| Variable | Needed for |
+| --- | --- |
+| `DATABASE_URL`, `DIRECT_URL` | **Required.** Postgres (pooled + direct, e.g. Neon/Supabase in prod) |
+| `JWT_SECRET` | **Required.** Session signing. Use a long random string |
+| `REDIS_URL` | Recommended. Sessions, rate limits, caches. The app degrades gracefully without it |
+| `NEXT_PUBLIC_SITE_URL` | OAuth redirects and absolute URLs |
+| `GEMINI_API_KEY` | Real AI analysis (otherwise mocks) |
+| `VERTEX_AI_ENABLED`, `GOOGLE_CLOUD_PROJECT`, `VERTEX_AI_LOCATION`, `GOOGLE_APPLICATION_CREDENTIALS` | Use Vertex AI instead of an AI Studio key |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_IOS_CLIENT_ID`, `GOOGLE_ANDROID_CLIENT_ID` | Google Sign-In |
+| `GOOGLE_PLACES_API_KEY` | Restaurant picker |
+| `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_PUBLIC_URL` | Image storage in production |
+| `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_PRIVATE_KEY` | iOS push notifications |
+| `FOOD_MATCHING_ENABLED` | Feature flag for the dish-cache matcher |
+
+Secrets never live in the repo. `.env` is gitignored.
 
 ---
 
 ## Project structure
 
 ```
-prisma/schema.prisma          # Full DB schema (User, MealLog, Competition, ...)
+prisma/
+  schema.prisma            # User, MealLog, BloodPanel, BloodMarker, Dish, Competition, ...
+  migrations/              # versioned SQL migrations
+  seed.ts
+scripts/
+  seed-curated-dishes.ts   # ~200 hand-checked dishes → Dish cache
 src/
   app/
-    page.tsx                  # Landing page
-    (auth)/                   # /signup, /login
-    (app)/                    # Authenticated routes (auto-redirect)
-      feed/                   # Social feed
-      log/                    # 3-step meal logging
-      competitions/           # Hub + detail + new
-      u/[username]/           # Profile + heatmap
-      meal/[id]/              # Meal detail + comments
-      leaderboard/            # Weekly / all-time / city filter
-    api/
-      auth/                   # signup, login, logout, me
-      meals/                  # POST /, GET /:id, like, comments, save, analyze
-      feed/                   # paginated feed (cached)
-      users/[username]/       # profile, follow toggle
-      competitions/           # list, create, detail, join
-      leaderboard/            # by scope or by competition
+    page.tsx               # landing page
+    (auth)/                # login, signup
+    (app)/                 # signed-in app: feed, log, body, explore, goals,
+                           #   competitions, leaderboard, meal/[id], u/[username], settings
+    api/                   # route handlers (also served at /api/v1/* for mobile)
+      auth/  meals/  labs/  feed/  users/  competitions/  leaderboard/
+      explore/  places/  water/  devices/  notifications/  reports/  upload/
+    privacy/  terms/  support/
   lib/
-    prisma.ts                 # singleton client
-    redis.ts                  # ioredis with safe wrapper
-    auth.ts                   # bcrypt + jose JWT cookie sessions
-    ratelimit.ts              # Redis incr/expire
-    points.ts                 # awardPoints + leaderboard zincrby
-    streak.ts                 # bumpStreak + milestones
-    competitions.ts           # recomputeScore + rerank
-    ai/analyzeFood.ts         # Gemini call w/ mock fallback
-    utils.ts                  # cn, timeAgo, image upload
-  components/
-    Nav.tsx                   # Top bar + bottom tab bar
-    MealCard.tsx              # Feed card (like/comment/save)
+    ai/                    # Gemini client (AI Studio | Vertex), analyzers, blood-report parser, insights
+    insights/              # correlation engine, Body Score, intake, hydration, advisories
+    food/                  # dish-cache lookup + embeddings
+    push/                  # APNs sender
+    auth.ts  socialAuth.ts  ratelimit.ts  redis.ts  upload.ts  streak.ts  points.ts  competitions.ts
+  components/              # UI: MealCard, Nav, NutritionPanel, body/BodyMap, landing/, ...
 ```
 
 ---
 
-## Notable engineering choices
+## Engineering notes
 
-- **Redis is optional but recommended.** `safeRedis()` wraps every call so the app degrades to direct-DB reads if Redis is offline.
-- **Sessions are cookie + Redis.** JWT carries a session id; Redis holds the active id for instant revocation. If Redis is unreachable, JWT alone authorizes (graceful degradation).
-- **Feed cache.** Only the public, no-cursor page is cached for 30s. Personalised filters skip the cache. Posting a meal invalidates `feed:public:p1`.
-- **Rate-limits.**
-  - Analyze: 20/user/day (per spec §9)
-  - Login: 10/IP/min
-- **AI fallback.** If `GEMINI_API_KEY` is unset or the call fails, `analyzeFood` returns a plausible mock so the demo flow never breaks.
-- **Image storage** is deliberately local (`/public/uploads`) so the project runs zero-config. For production swap `saveUpload` for S3/Supabase Storage.
+- **Redis is optional.** Every call goes through a safe wrapper. If Redis is down, reads fall through to Postgres and the JWT alone authorizes.
+- **One AI client, two backends.** [`genaiClient.ts`](src/lib/ai/genaiClient.ts) exposes the AI Studio interface and, with `VERTEX_AI_ENABLED=true`, routes the same calls through Vertex REST. Call sites don't change.
+- **Mocks when there's no key, and real errors when there is one.** Without credentials you get demo data. With credentials, failures surface instead of being silently masked.
+- **Deterministic where it matters.** The Body Score and correlations are plain TypeScript rules, so "why did my score move?" always has a greppable answer. The LLM writes the prose, not the verdict.
+- **Rate limits.** AI analysis is capped per user per day, and login per IP per minute.
+- **Versioned API.** `/api/v1/*` rewrites to the current handlers so the mobile app and web can evolve on separate schedules.
+
+---
+
+## Deploying
+
+The repo is set up for Vercel (see [`vercel.json`](vercel.json) for per-route memory and timeouts):
+
+1. Import the repo into Vercel.
+2. Add the environment variables above (at minimum `DATABASE_URL`, `DIRECT_URL`, `JWT_SECRET`; plus `REDIS_URL`, `GEMINI_API_KEY`, and the R2 vars for real use).
+3. Deploy. `npm run build` runs `prisma generate`, `prisma migrate deploy`, then `next build`.
+
+Good serverless pairings: **Neon** or **Supabase** for Postgres, **Upstash** for Redis, **Cloudflare R2** for images.
+
+### Google Sign-In (optional)
+Create an OAuth client (Web application) in the [Google Cloud console](https://console.cloud.google.com/apis/credentials) with the redirect URI `https://<your-domain>/api/auth/google/callback` (and `http://localhost:3000/...` for dev). Then set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
 
 ---
 
 ## Useful commands
 
 ```bash
-npm run dev          # next dev
-npm run build        # prisma generate && next build
-npm run start        # next start
-npm run db:push      # prisma db push (dev)
-npm run db:migrate   # prisma migrate dev
-npm run db:studio    # prisma studio (GUI)
+npm run dev                 # dev server
+npm run build               # prisma generate → migrate deploy → next build
+npm run lint
+npm run db:migrate:dev      # create a new migration
+npm run db:studio           # Prisma Studio
+npm run seed:dishes         # (re)seed the curated dish cache
 ```
 
 ---
 
-## Deploy (Vercel)
+## Contributing
 
-1. Push to GitHub
-2. Import to Vercel
-3. Add env vars (`DATABASE_URL`, `DIRECT_URL`, `REDIS_URL`, `JWT_SECRET`, `GEMINI_API_KEY`)
-4. Deploy
+Issues and pull requests are welcome. If you're planning something large, open an issue first so we can talk it through. Please run `npx tsc --noEmit` and `npm run lint` before submitting.
 
-For serverless Redis use **Upstash** (`REDIS_URL=rediss://...`). For Postgres use **Neon** or **Supabase**.
+## License
 
-For production image uploads, replace local file storage in `src/lib/utils.ts:saveUpload` with S3 / Supabase Storage and the `/public/uploads` strategy will no longer be needed.
-
----
-
-## Google Sign-In (optional)
-
-To enable "Continue with Google" on the login/signup pages:
-
-1. Go to <https://console.cloud.google.com/apis/credentials>
-2. **Create Credentials → OAuth client ID** → Application type: **Web application**
-3. Add authorized redirect URI:
-   - `http://localhost:3000/api/auth/google/callback` (dev)
-   - `https://your-domain.com/api/auth/google/callback` (prod)
-4. Copy the **Client ID** and **Client Secret** into `.env`:
-   ```
-   GOOGLE_CLIENT_ID="..."
-   GOOGLE_CLIENT_SECRET="..."
-   ```
-5. Restart the dev server.
-
-How it works:
-- `GET /api/auth/google` → redirects to Google with a Redis-backed CSRF state token (10-min TTL).
-- `GET /api/auth/google/callback` → validates state, exchanges the code for tokens, fetches the verified profile from `openidconnect.googleapis.com/v1/userinfo`, then either logs in (email match) or creates a new account with a derived username + the Google profile picture.
-- New accounts get a randomized password (they can sign in via Google indefinitely; password-reset flow can be added later if needed).
-- The standard session cookie is set, so Google users use the same auth pipeline (`getCurrentUser`, Redis revocation) as password users.
+[MIT](LICENSE). Use it, fork it, ship it.

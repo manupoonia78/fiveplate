@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Search, TrendingUp, MapPin, Users, Loader2, Flame, X } from "lucide-react";
+import { Search, TrendingUp, MapPin, Medal, Trophy, Users, Loader2, Flame, X } from "lucide-react";
 import { Avatar } from "@/components/Avatar";
 
 type Dish = { name: string; cuisine: string | null; logCount: number; avgCal: number; avgProtein: number; avgCarbs: number; avgFat: number; sampleImage: string };
@@ -102,6 +102,25 @@ function BrowseSections({
 
   return (
     <div className="space-y-6">
+      {/* Compete moved out of the tab bar when the Body console arrived —
+          this is its home now. */}
+      <div className="grid grid-cols-2 gap-3">
+        <Link href="/competitions"
+          className="card-interactive relative overflow-hidden p-4">
+          <div aria-hidden className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-pulse/15 blur-2xl"/>
+          <Trophy className="w-5 h-5 text-pulse"/>
+          <div className="font-display font-semibold text-sm mt-2">Competitions</div>
+          <div className="text-[11px] text-ink-muted mt-0.5">Challenge friends or your city</div>
+        </Link>
+        <Link href="/leaderboard"
+          className="card-interactive relative overflow-hidden p-4">
+          <div aria-hidden className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-amber/15 blur-2xl"/>
+          <Medal className="w-5 h-5 text-amber"/>
+          <div className="font-display font-semibold text-sm mt-2">Leaderboards</div>
+          <div className="text-[11px] text-ink-muted mt-0.5">This week&apos;s rankings</div>
+        </Link>
+      </div>
+
       {/* Trending dishes — featured hero + grid */}
       <Section icon={<TrendingUp className="w-4 h-4"/>} title="Trending dishes" hint="Most-logged in the last 14 days">
         {data.dishes.length === 0 ? <Empty msg="No trending dishes yet."/> : (
@@ -113,7 +132,7 @@ function BrowseSections({
               <div className="grid grid-cols-2 gap-3 mt-3">
                 {data.dishes.slice(1).map((d: Dish) => (
                   <Link key={d.name} href={`/explore/dish/${encodeURIComponent(d.name)}`}
-                    className="bg-white rounded-2xl border border-line shadow-soft overflow-hidden group hover:shadow-md transition">
+                    className="bg-surface rounded-2xl border border-line shadow-soft overflow-hidden group hover:shadow-md transition">
                     <div className="relative aspect-square bg-bg overflow-hidden">
                       <img src={d.sampleImage} className="w-full h-full object-cover group-hover:scale-105 transition"/>
                       <span className="absolute top-2 left-2 pill-dark backdrop-blur-sm">
@@ -126,10 +145,10 @@ function BrowseSections({
                         {d.cuisine && <span>{d.cuisine}</span>}
                       </div>
                       <div className="grid grid-cols-4 gap-0.5 bg-bg rounded-lg py-1 mt-1.5 text-center">
-                        <Mini v={d.avgCal} l="cal" c="#BA7517"/>
-                        <Mini v={`${d.avgProtein}g`} l="P" c="#0F6E56"/>
-                        <Mini v={`${d.avgCarbs}g`} l="C" c="#BA7517"/>
-                        <Mini v={`${d.avgFat}g`} l="F" c="#993C1D"/>
+                        <Mini v={d.avgCal} l="cal" c="rgb(var(--amber))"/>
+                        <Mini v={`${d.avgProtein}g`} l="P" c="rgb(var(--forest))"/>
+                        <Mini v={`${d.avgCarbs}g`} l="C" c="rgb(var(--terra))"/>
+                        <Mini v={`${d.avgFat}g`} l="F" c="rgb(var(--plum))"/>
                       </div>
                     </div>
                   </Link>
@@ -146,13 +165,13 @@ function BrowseSections({
           <div className="space-y-2.5">
             {data.places.map((p: Place) => (
               <Link key={p.location} href={`/explore/place/${encodeURIComponent(p.location)}`}
-                className="bg-white rounded-2xl border border-line shadow-soft p-3 flex gap-3 hover:shadow-md transition">
+                className="bg-surface rounded-2xl border border-line shadow-soft p-3 flex gap-3 hover:shadow-md transition">
                 {p.sampleImage && (
                   <img src={p.sampleImage} className="w-16 h-16 rounded-xl object-cover shrink-0"/>
                 )}
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-sm truncate flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-amber"/> {p.location}
+                    <MapPin className="w-3.5 h-3.5 text-pulse"/> {p.location}
                   </div>
                   {p.sampleDish && <div className="text-xs text-ink-muted truncate">Recently: {p.sampleDish}</div>}
                   <div className="flex items-center gap-3 mt-1 text-[11px] text-ink-faint">
@@ -171,7 +190,7 @@ function BrowseSections({
         {data.people.length === 0 ? <Empty msg="You're already following everyone interesting!"/> : (
           <div className="space-y-2">
             {data.people.map((u: Person) => (
-              <div key={u.id} className="bg-white rounded-2xl border border-line shadow-soft p-3 flex items-center gap-3">
+              <div key={u.id} className="bg-surface rounded-2xl border border-line shadow-soft p-3 flex items-center gap-3">
                 <Link href={`/u/${u.username}`}><Avatar url={u.avatarUrl} name={u.displayName} size="md"/></Link>
                 <Link href={`/u/${u.username}`} className="flex-1 min-w-0">
                   <div className="font-semibold text-sm truncate">{u.displayName}</div>
@@ -208,7 +227,7 @@ function SearchResults({
   const empty = results.dishes.length === 0 && results.places.length === 0 && results.people.length === 0;
   if (empty) {
     return (
-      <div className="py-10 text-center bg-white rounded-2xl border border-line">
+      <div className="py-10 text-center bg-surface rounded-2xl border border-line">
         <div className="text-4xl mb-2">🔍</div>
         <p className="text-sm text-ink-muted">No matches for "<span className="text-ink font-semibold">{q}</span>".</p>
       </div>
@@ -222,7 +241,7 @@ function SearchResults({
           <div className="grid grid-cols-2 gap-3">
             {results.dishes.map((d) => (
               <Link key={d.name} href={`/explore/dish/${encodeURIComponent(d.name)}`}
-                className="bg-white rounded-2xl border border-line shadow-soft overflow-hidden hover:shadow-md transition">
+                className="bg-surface rounded-2xl border border-line shadow-soft overflow-hidden hover:shadow-md transition">
                 <div className="aspect-square bg-bg"><img src={d.sampleImage} className="w-full h-full object-cover"/></div>
                 <div className="p-2.5">
                   <div className="font-semibold text-sm line-clamp-2">{d.name}</div>
@@ -238,7 +257,7 @@ function SearchResults({
         <Section icon={<Users className="w-4 h-4"/>} title={`People (${results.people.length})`}>
           <div className="space-y-2">
             {results.people.map((u: Person) => (
-              <div key={u.id} className="bg-white rounded-2xl border border-line shadow-soft p-3 flex items-center gap-3">
+              <div key={u.id} className="bg-surface rounded-2xl border border-line shadow-soft p-3 flex items-center gap-3">
                 <Link href={`/u/${u.username}`}><Avatar url={u.avatarUrl} name={u.displayName} size="md"/></Link>
                 <Link href={`/u/${u.username}`} className="flex-1 min-w-0">
                   <div className="font-semibold text-sm truncate">{u.displayName}</div>
@@ -259,7 +278,7 @@ function SearchResults({
           <div className="flex flex-wrap gap-2">
             {results.places.map((p) => (
               <Link key={p.location} href={`/explore/place/${encodeURIComponent(p.location)}`}
-                className="pill-amber text-xs hover:bg-amber hover:text-white transition">
+                className="pill-pulse text-xs hover:bg-pulse hover:text-white transition">
                 <MapPin className="w-3 h-3"/> {p.location} · <span className="font-bold">{p.logCount}</span>
               </Link>
             ))}
@@ -275,7 +294,7 @@ function Section({ icon, title, hint, children }: { icon: React.ReactNode; title
     <section>
       <div className="flex items-baseline justify-between mb-2.5 px-1">
         <h2 className="font-display text-xl font-semibold flex items-center gap-2">
-          <span className="text-amber">{icon}</span>
+          <span className="text-pulse">{icon}</span>
           {title}
         </h2>
         {hint && <span className="text-[11px] text-ink-faint hidden sm:block">{hint}</span>}
@@ -294,7 +313,7 @@ function FeaturedDish({ dish }: { dish: Dish }) {
         <div className="absolute inset-0 bg-gradient-to-t from-ink/95 via-ink/40 to-transparent"/>
       </div>
       <div className="absolute top-3 left-3 flex items-center gap-1.5">
-        <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber text-ink">
+        <span className="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-pulse text-white">
           🔥 #1 trending
         </span>
       </div>
@@ -339,5 +358,5 @@ function Mini({ v, l, c }: { v: string | number; l: string; c: string }) {
 }
 
 function Empty({ msg }: { msg: string }) {
-  return <div className="bg-white rounded-2xl border border-line p-6 text-center text-sm text-ink-muted">{msg}</div>;
+  return <div className="bg-surface rounded-2xl border border-line p-6 text-center text-sm text-ink-muted">{msg}</div>;
 }
